@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupMockApi, injectSession } from './helpers/mock-api';
+import { setupMockApi, injectSession, mockUnlinkedCaregiver } from './helpers/mock-api';
 
 /**
  * @file 01-entry-pairing.spec.ts
@@ -59,19 +59,21 @@ test.describe('Phase 1: Entry & Care Pairing Flow', () => {
     await page.goto('/login');
     await page.waitForLoadState('networkidle');
 
-    // Heading & email input
+    // Heading, email and password inputs
     await expect(page.getByRole('heading', { name: /Welcome to Sahay\+|Sign In/i })).toBeVisible();
-    const emailInput = page.getByPlaceholder(/Enter your email/i);
+    const emailInput = page.getByPlaceholder(/^Email$/i);
+    const passwordInput = page.getByPlaceholder(/^Password$/i);
     await expect(emailInput).toBeVisible();
+    await expect(passwordInput).toBeVisible();
 
-    // Continue button must be disabled when empty
-    const continueBtn = page.getByRole('button', { name: /Continue/i });
-    await expect(continueBtn).toBeDisabled();
-
-    // Fill valid caregiver email
+    // Sign in is disabled until both are filled
+    const signInBtn = page.getByRole('button', { name: /^Sign in$/i });
+    await expect(signInBtn).toBeDisabled();
     await emailInput.fill('anita@sahay.app');
-    await expect(continueBtn).toBeEnabled();
-    await continueBtn.click();
+    await expect(signInBtn).toBeDisabled();
+    await passwordInput.fill('correct-horse');
+    await expect(signInBtn).toBeEnabled();
+    await signInBtn.click();
 
     // Navigates to onboarding, dashboard or pairing
     await expect(page).toHaveURL(/\/(onboarding|caregiver|care-code|dashboard)/, { timeout: 10000 });
@@ -89,6 +91,7 @@ test.describe('Phase 1: Entry & Care Pairing Flow', () => {
 
   test('Step 5: should allow caregiver to link with senior using 6-character care code', async ({ page }) => {
     await injectSession(page, 'caregiver');
+    await mockUnlinkedCaregiver(page);
     await page.goto('/care-code');
     await page.waitForLoadState('networkidle');
 
