@@ -54,6 +54,14 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  create type care_member_role    as enum ('primary', 'member');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type care_member_status  as enum ('pending', 'active');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   create type note_link_type      as enum ('medication', 'day');
 exception when duplicate_object then null; end $$;
 
@@ -121,27 +129,49 @@ before update on public.users
 for each row execute function public.tg_set_updated_at();
 
 -- =============================================================================
--- 2. care_relationships
+-- 2. care_relationships  ("care circle": exactly one per care receiver)
+-- caregiver_id is the PRIMARY caregiver. Every caregiver in the circle,
+-- including the primary, also has a row in care_members (below).
 -- =============================================================================
 create table if not exists public.care_relationships (
   id                  uuid              primary key default gen_random_uuid(),
   caregiver_id        uuid              not null references public.users(id) on delete cascade,
-  alt_caregiver_id    uuid              references public.users(id) on delete set null,
-  care_receiver_id    uuid              not null references public.users(id) on delete cascade,
+  care_receiver_id    uuid              not null unique references public.users(id) on delete cascade,
   caregiver_status    caregiver_status  not null default 'active',
   away_until          timestamptz,
   independent_times   time_of_day[]     not null default '{}',
   current_streak      integer           not null default 0,
   longest_streak      integer           not null default 0,
   total_days_tracked  integer           not null default 0,
-  created_at          timestamptz       not null default now(),
-  -- A caregiver shouldn't be linked to the same care-receiver twice
-  unique (caregiver_id, care_receiver_id)
+  created_at          timestamptz       not null default now()
 );
 
 create index if not exists cr_caregiver_idx     on public.care_relationships (caregiver_id);
-create index if not exists cr_care_receiver_idx on public.care_relationships (care_receiver_id);
-create index if not exists cr_alt_caregiver_idx on public.care_relationships (alt_caregiver_id);
+
+-- =============================================================================
+-- 2b. care_members  (many caregivers per care receiver, many receivers per
+-- caregiver).  The first caregiver to link becomes 'primary' and is active
+-- straight away; later caregivers join as 'member' with status 'pending'
+-- until the primary approves them.
+-- =============================================================================
+create table if not exists public.care_members (
+  id                    uuid                primary key default gen_random_uuid(),
+  care_relationship_id  uuid                not null references public.care_relationships(id) on delete cascade,
+  user_id               uuid                not null references public.users(id) on delete cascade,
+  member_role           care_member_role    not null default 'member',
+  status                care_member_status  not null default 'pending',
+  approved_by           uuid                references public.users(id) on delete set null,
+  approved_at           timestamptz,
+  created_at            timestamptz         not null default now(),
+  unique (care_relationship_id, user_id)
+);
+
+create index if not exists care_members_user_idx on public.care_members (user_id, status);
+create index if not exists care_members_rel_idx  on public.care_members (care_relationship_id, status);
+
+-- Only one primary per circle
+create unique index if not exists care_members_one_primary
+  on public.care_members (care_relationship_id) where member_role = 'primary';
 
 -- =============================================================================
 -- 3. medications
@@ -183,8 +213,10 @@ create table if not exists public.medication_logs (
   created_at    timestamptz not null default now()
 );
 
-create index if not exists med_logs_med_date_idx
-  on public.medication_logs (medication_id, date desc);
+-- One log per medication per day: lets take/skip use an upsert, so a
+-- double tap can never record the same dose twice.
+create unique index if not exists med_logs_med_date_uniq
+  on public.medication_logs (medication_id, date);
 
 -- =============================================================================
 -- 5. timeline_events
@@ -357,13 +389,15 @@ create index if not exists notifications_user_idx
 
 -- =============================================================================
 -- ROW-LEVEL SECURITY
--- Enable RLS on every public table and provide a permissive baseline so
--- the Next.js API routes (which use the service_role key) keep working,
--- and the anon key can read profiles.
+-- The Next.js API routes use the service_role key and enforce who may do
+-- what (see lib/server-auth.ts).  The browser's anon client is only used for
+-- auth and realtime, so it gets READ access to its own circles and no write
+-- access at all: every write has to go through an API route.
 -- =============================================================================
 
 alter table public.users                enable row level security;
 alter table public.care_relationships   enable row level security;
+alter table public.care_members         enable row level security;
 alter table public.medications          enable row level security;
 alter table public.medication_logs      enable row level security;
 alter table public.timeline_events      enable row level security;
@@ -383,21 +417,29 @@ create policy "users self read" on public.users
   for select using (auth.uid() = id);
 
 drop policy if exists "users self update" on public.users;
-create policy "users self update" on public.users
-  for update using (auth.uid() = id);
 
--- care_relationships: a user can see a relationship if they're the
--- primary caregiver, alt caregiver, or care receiver.
+-- A user is "in" a circle if they are its care receiver or an approved
+-- (active) caregiver in care_members.
+-- security definer so the check itself is not filtered by RLS on
+-- care_members (which would recurse).
 create or replace function public.is_in_relationship(relationship_id uuid)
-returns boolean language sql stable as $$
+returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.care_relationships r
-    where r.id = relationship_id
-      and (r.caregiver_id = auth.uid()
-           or r.alt_caregiver_id = auth.uid()
-           or r.care_receiver_id = auth.uid())
+    where r.id = relationship_id and r.care_receiver_id = auth.uid()
+  ) or exists (
+    select 1 from public.care_members m
+    where m.care_relationship_id = relationship_id
+      and m.user_id = auth.uid()
+      and m.status = 'active'
   );
 $$;
+
+-- care_members: you can see your own membership rows, and every row of a
+-- circle you belong to.  Writes go through the API (service role) only.
+drop policy if exists "care_members_select" on public.care_members;
+create policy "care_members_select" on public.care_members
+  for select using (user_id = auth.uid() or public.is_in_relationship(care_relationship_id));
 
 do $$
 declare
@@ -427,23 +469,15 @@ begin
       'create policy %I_select on public.%I for select using (public.is_in_relationship(%I))',
       r.table_name, r.table_name, r.col);
     execute format('drop policy if exists %I_write on public.%I', r.table_name, r.table_name);
-    execute format(
-      'create policy %I_write on public.%I for all using (public.is_in_relationship(%I)) with check (public.is_in_relationship(%I))',
-      r.table_name, r.table_name, r.col, r.col);
   end loop;
 end $$;
 
 -- medication_logs is scoped via medication -> care_relationship
 create or replace function public.is_in_relationship_for_med(med uuid)
-returns boolean language sql stable as $$
+returns boolean language sql stable security definer set search_path = public as $$
   select exists (
-    select 1
-    from public.medications m
-    join public.care_relationships r on r.id = m.care_relationship_id
-    where m.id = med
-      and (r.caregiver_id = auth.uid()
-           or r.alt_caregiver_id = auth.uid()
-           or r.care_receiver_id = auth.uid())
+    select 1 from public.medications m
+    where m.id = med and public.is_in_relationship(m.care_relationship_id)
   );
 $$;
 
@@ -452,14 +486,11 @@ create policy "medication_logs_select" on public.medication_logs
   for select using (public.is_in_relationship_for_med(medication_id));
 
 drop policy if exists "medication_logs_write" on public.medication_logs;
-create policy "medication_logs_write" on public.medication_logs
-  for all using (public.is_in_relationship_for_med(medication_id))
-  with check (public.is_in_relationship_for_med(medication_id));
 
 -- notifications are per-user, not per-relationship
 drop policy if exists "notifications self" on public.notifications;
 create policy "notifications self" on public.notifications
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for select using (auth.uid() = user_id);
 
 -- =============================================================================
 -- AUTO-CREATE A public.users ROW ON SIGN-UP
