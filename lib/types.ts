@@ -118,6 +118,8 @@ export interface CareMessage {
   id: string
   /** The sender of the message. */
   from: 'caregiver' | 'careReceiver'
+  /** Who sent it, when it wasn't you (tells caregivers apart). */
+  senderName?: string
   /** The text content of the message. */
   text: string
   /** ISO timestamp of when the message was sent. */
