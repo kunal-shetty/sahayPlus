@@ -85,8 +85,9 @@ export function Messages({ onClose }: MessagesProps) {
    * This side-effect ensures unread counts are updated when the user opens the chat.
    */
   useEffect(() => {
+    // Anything someone else sent: the receiver, or another caregiver.
     const unread = messages.filter(
-      (m) => !m.isRead && m.from === "careReceiver",
+      (m) => !m.isRead && (m.from === "careReceiver" || !!m.senderName),
     );
     unread.forEach((m) => markMessageRead(m.id));
   }, [messages, markMessageRead]);
@@ -219,7 +220,8 @@ export function Messages({ onClose }: MessagesProps) {
           <div className="space-y-3">
             <AnimatePresence initial={false}>
               {messages.map((message, idx) => {
-                const isFromMe = message.from === "caregiver";
+                // Messages from other caregivers carry a senderName.
+                const isFromMe = message.from === "caregiver" && !message.senderName;
                 const isUnread = !message.isRead && !isFromMe;
                 const prevMessage = idx > 0 ? messages[idx - 1] : null;
                 const showDateSeparator =
@@ -258,6 +260,11 @@ export function Messages({ onClose }: MessagesProps) {
                               : "bg-card border-2 border-border text-foreground rounded-bl-md"
                         }`}
                       >
+                        {!isFromMe && message.senderName && message.from === "caregiver" && (
+                          <span className="text-xs font-semibold text-sahay-sage block mb-1">
+                            {message.senderName}
+                          </span>
+                        )}
                         {message.isQuickMessage && !isFromMe && (
                           <span className="text-xs text-muted-foreground block mb-1 flex items-center gap-1">
                             <MessageCircle className="w-3 h-3" />
