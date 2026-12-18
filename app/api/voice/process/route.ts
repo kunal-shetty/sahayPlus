@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { enforceRateLimit, errorResponse, HttpError, requireCircle } from "@/lib/server-auth";
 
 /**
  * Groq model used to turn a transcript into an action. Keep this in sync with
@@ -21,20 +22,20 @@ const GROQ_MODEL = "openai/gpt-oss-120b";
  */
 export async function POST(req: Request) {
   try {
-    const { text, careRelationshipId, medications: clientMeds } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const { text, careRelationshipId } = body;
+
+    if (!careRelationshipId) {
+      throw new HttpError(400, "No care relationship is linked to this account yet.");
+    }
+    const { user } = await requireCircle(req, careRelationshipId);
+    enforceRateLimit(`voice:${user.id}`, 30, 10 * 60_000);
 
     if (!text || typeof text !== "string" || !text.trim()) {
-      return NextResponse.json(
-        { error: "No transcript provided" },
-        { status: 400 },
-      );
+      throw new HttpError(400, "No transcript provided");
     }
-
-    if (!careRelationshipId && (!clientMeds || clientMeds.length === 0)) {
-      return NextResponse.json(
-        { error: "No care relationship is linked to this account yet." },
-        { status: 400 },
-      );
+    if (text.length > 1000) {
+      throw new HttpError(400, "That was a bit long. Please say just the medicine name.");
     }
 
     const apiKey = process.env.GROQ_API_KEY;
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
     const prompt = `
       The user is a caregiver in a medication care app. Their transcript is
       between the <transcript> tags.
-      <transcript>${text}</transcript>
+      <transcript>${text.replace(/<\/?transcript>/gi, "")}</transcript>
 
       Decide whether the caregiver is reporting that a medication was
       administered. This includes phrasings such as "I took my X",
@@ -114,22 +115,14 @@ export async function POST(req: Request) {
     }
 
     // 1. Find the medication by name, using candidate list or query
-    let candidateMeds: any[] = clientMeds || [];
-    if (candidateMeds.length === 0 && careRelationshipId) {
-      const { data: meds, error } = await supabase
-        .from("medications")
-        .select("id, name")
-        .eq("care_relationship_id", careRelationshipId);
-
-      if (error) {
-        console.error(
-          "[Voice Action Error] Failed to load medications:",
-          error.message,
-        );
-      } else {
-        candidateMeds = meds || [];
-      }
-    }
+    // Always match against the circle's medications from the database,
+    // never a list supplied by the client.
+    const { data: meds, error: medsError } = await supabase
+      .from("medications")
+      .select("id, name")
+      .eq("care_relationship_id", careRelationshipId);
+    if (medsError) throw medsError;
+    const candidateMeds: any[] = meds || [];
 
     const med = candidateMeds.find((m: any) => {
       const name = (m.name || "").trim().toLowerCase();
@@ -153,10 +146,6 @@ export async function POST(req: Request) {
       medicationName: med.name,
     });
   } catch (error) {
-    console.error("[Voice Action Error]", error);
-    return NextResponse.json(
-      { error: "Failed to process voice command" },
-      { status: 500 },
-    );
+    return errorResponse(error, "Failed to process voice command");
   }
 }
