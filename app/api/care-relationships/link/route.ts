@@ -1,147 +1,154 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import {
+    enforceRateLimit,
+    errorResponse,
+    HttpError,
+    logIfError,
+    requireUser,
+} from "@/lib/server-auth";
 
-// POST /api/care-relationships/link — Caregiver enters a 6-char code to link to care receiver
+/**
+ * POST /api/care-relationships/link — a caregiver enters a care receiver's
+ * 6-character code.
+ *
+ * - No circle yet for that receiver: one is created and the caller becomes
+ *   its primary caregiver (active straight away).
+ * - Circle already exists: the caller joins as a member with status
+ *   "pending" and the primary caregiver is asked to approve.
+ *
+ * A wrong code is always a 404; there is no fallback that could link the
+ * caller to someone else.
+ */
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json();
-        const { caregiver_id, care_code } = body;
+        const user = await requireUser(req);
+        if (user.role !== "caregiver") {
+            throw new HttpError(403, "Only caregivers can link with a care code.");
+        }
+        // 10 tries per 15 minutes stops anyone guessing codes.
+        enforceRateLimit(`link:${user.id}`, 10, 15 * 60_000);
 
-        if (!caregiver_id || !care_code) {
-            return NextResponse.json(
-                { error: "caregiver_id and care_code are required" },
-                { status: 400 },
-            );
+        const body = await req.json().catch(() => ({}));
+        const code = String(body.care_code || "").toUpperCase().trim();
+        if (!/^[A-Z0-9]{6}$/.test(code)) {
+            throw new HttpError(400, "A care code is 6 letters or numbers.");
         }
 
-        // Look up care receiver by code
-        let { data: careReceiver } = await supabase
+        const { data: receiver } = await supabase
             .from("users")
-            .select("*")
-            .eq("care_code", care_code.toUpperCase().trim())
+            .select("id, name, role")
+            .eq("care_code", code)
             .maybeSingle();
 
-        // If not directly found by care_code, resolve via active care handover
-        if (!careReceiver) {
-            const { data: activeHandover } = await supabase
-                .from("handovers")
-                .select("care_relationship_id")
-                .eq("is_active", true)
-                .order("created_at", { ascending: false })
-                .limit(1)
-                .maybeSingle();
-
-            if (activeHandover?.care_relationship_id) {
-                const { data: rel } = await supabase
-                    .from("care_relationships")
-                    .select("care_receiver_id")
-                    .eq("id", activeHandover.care_relationship_id)
-                    .maybeSingle();
-
-                if (rel?.care_receiver_id) {
-                    const { data: crUser } = await supabase
-                        .from("users")
-                        .select("*")
-                        .eq("id", rel.care_receiver_id)
-                        .maybeSingle();
-                    if (crUser) {
-                        careReceiver = crUser;
-                    }
-                }
-            }
-        }
-
-        if (!careReceiver) {
-            return NextResponse.json(
-                {
-                    error: "No care receiver found with that code. Please check and try again.",
-                },
-                { status: 404 },
+        if (!receiver || receiver.role !== "care_receiver") {
+            throw new HttpError(
+                404,
+                "No care receiver found with that code. Please check and try again.",
             );
         }
-
-        if (careReceiver.role !== "care_receiver") {
-            return NextResponse.json(
-                { error: "That code does not belong to a care receiver." },
-                { status: 400 },
-            );
+        if (receiver.id === user.id) {
+            throw new HttpError(400, "You can't link to yourself.");
         }
 
-        // Check if caregiver is already the primary or secondary caregiver for this receiver
-        const { data: existing } = await supabase
+        const careReceiver = { id: receiver.id, name: receiver.name };
+
+        let { data: relationship } = await supabase
             .from("care_relationships")
-            .select("*")
-            .eq("care_receiver_id", careReceiver.id)
-            .or(`caregiver_id.eq.${caregiver_id},alt_caregiver_id.eq.${caregiver_id}`)
+            .select("id, caregiver_id")
+            .eq("care_receiver_id", receiver.id)
+            .maybeSingle();
+
+        // First caregiver: create the circle and become its primary.
+        if (!relationship) {
+            const { data: created, error: createError } = await supabase
+                .from("care_relationships")
+                .insert({ caregiver_id: user.id, care_receiver_id: receiver.id })
+                .select("id, caregiver_id")
+                .single();
+
+            if (created) {
+                const { error: memberError } = await supabase
+                    .from("care_members")
+                    .insert({
+                        care_relationship_id: created.id,
+                        user_id: user.id,
+                        member_role: "primary",
+                        status: "active",
+                        approved_at: new Date().toISOString(),
+                    });
+                if (memberError) {
+                    await supabase.from("care_relationships").delete().eq("id", created.id);
+                    throw memberError;
+                }
+                return NextResponse.json({
+                    status: "active",
+                    access: "primary",
+                    relationship_id: created.id,
+                    care_receiver: careReceiver,
+                });
+            }
+
+            // Someone else created it at the same moment (unique
+            // care_receiver_id): fall through and join as a member.
+            if (createError?.code !== "23505") throw createError;
+            const again = await supabase
+                .from("care_relationships")
+                .select("id, caregiver_id")
+                .eq("care_receiver_id", receiver.id)
+                .single();
+            relationship = again.data;
+            if (!relationship) throw new Error("Circle vanished after conflict");
+        }
+
+        const { data: existing } = await supabase
+            .from("care_members")
+            .select("member_role, status")
+            .eq("care_relationship_id", relationship.id)
+            .eq("user_id", user.id)
             .maybeSingle();
 
         if (existing) {
             return NextResponse.json({
-                message: "Already linked",
-                relationship: existing,
+                status: existing.status,
+                access: existing.member_role,
+                relationship_id: relationship.id,
                 care_receiver: careReceiver,
+                message:
+                    existing.status === "active"
+                        ? "Already linked"
+                        : "Waiting for the primary caregiver to approve you",
             });
         }
 
-        // Check if an existing primary relationship exists for this care receiver
-        const { data: primaryRel } = await supabase
-            .from("care_relationships")
-            .select("*")
-            .eq("care_receiver_id", careReceiver.id)
-            .order("created_at", { ascending: true })
-            .limit(1)
-            .maybeSingle();
+        const { error: joinError } = await supabase.from("care_members").insert({
+            care_relationship_id: relationship.id,
+            user_id: user.id,
+            member_role: "member",
+            status: "pending",
+        });
+        if (joinError && joinError.code !== "23505") throw joinError;
 
-        if (primaryRel) {
-            // Attach as secondary / alternate caregiver to the existing care relationship
-            // so all medications, notes, timeline events, and history are shared seamlessly!
-            const { data: updatedRel, error: updateError } = await supabase
-                .from("care_relationships")
-                .update({ alt_caregiver_id: caregiver_id })
-                .eq("id", primaryRel.id)
-                .select()
-                .single();
-
-            if (updateError) {
-                return NextResponse.json(
-                    { error: updateError.message },
-                    { status: 500 },
-                );
-            }
-
-            return NextResponse.json({
-                message: "Successfully linked to care receiver",
-                relationship: updatedRel,
-                care_receiver: careReceiver,
-            });
-        }
-
-        // If no relationship exists yet, create the initial care relationship
-        const { data: relationship, error: insertError } = await supabase
-            .from("care_relationships")
-            .insert({
-                caregiver_id,
-                care_receiver_id: careReceiver.id,
-            })
-            .select()
-            .single();
-
-        if (insertError) {
-            return NextResponse.json(
-                { error: insertError.message },
-                { status: 500 },
-            );
-        }
+        // Let the primary caregiver know someone is waiting.
+        logIfError(
+            "notify primary of join request",
+            await supabase.from("notifications").insert({
+                user_id: relationship.caregiver_id,
+                type: "message",
+                title: "New caregiver request",
+                body: `${user.name} wants to help care for ${receiver.name}. Open Care Roles to approve.`,
+                sent_at: new Date().toISOString(),
+            }),
+        );
 
         return NextResponse.json({
-            message: "Successfully linked",
-            relationship,
+            status: "pending",
+            access: "member",
+            relationship_id: relationship.id,
             care_receiver: careReceiver,
+            message: "Request sent. The primary caregiver needs to approve you.",
         });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to link care code" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to link care code");
     }
 }
