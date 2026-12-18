@@ -19,6 +19,7 @@ import {
   formatTime12h,
 } from "@/lib/types";
 import {
+  Link2,
   Heart,
   Check,
   Clock,
@@ -615,6 +616,16 @@ export default function CareReceiverPage() {
             </button>
             </>
             )}
+
+            <button
+              onClick={() => router.push("/care-code")}
+              className="w-full py-4 px-6 bg-secondary text-foreground text-xl font-medium
+                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation flex items-center justify-center gap-3
+                       focus:outline-none focus:ring-2 focus:ring-sahay-sage"
+            >
+              <Link2 className="w-6 h-6 text-sahay-blue" />
+              Add a family member (my care code)
+            </button>
 
             <button
               onClick={() => {
