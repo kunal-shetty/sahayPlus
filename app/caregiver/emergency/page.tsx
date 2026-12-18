@@ -25,6 +25,7 @@ export default function EmergencyPage() {
     addEmergencyContact,
     removeEmergencyContact,
     setPrimaryContact,
+    canManage,
   } = useSahay();
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -124,13 +125,15 @@ export default function EmergencyPage() {
             <section>
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-xl font-bold">Emergency Directory</h2>
-                <button
-                  onClick={() => setShowAddForm(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-xl hover:bg-primary/90 transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Contact
-                </button>
+                {canManage && (
+                  <button
+                    onClick={() => setShowAddForm(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-xl hover:bg-primary/90 transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add Contact
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -163,13 +166,15 @@ export default function EmergencyPage() {
                           >
                             <Star className="w-4 h-4" />
                           </button>
-                          <button
-                            onClick={() => removeEmergencyContact(contact.id)}
-                            className="p-2 rounded-lg bg-destructive/10 hover:bg-destructive/20 text-destructive transition-all"
-                            title="Remove contact"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canManage && (
+                            <button
+                              onClick={() => removeEmergencyContact(contact.id)}
+                              className="p-2 rounded-lg bg-destructive/10 hover:bg-destructive/20 text-destructive transition-all"
+                              title="Remove contact"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                       <a
