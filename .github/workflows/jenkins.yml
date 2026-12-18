@@ -9,8 +9,17 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Only runs once a real Jenkins server is configured (repo secret
+    # JENKINS_URL, e.g. https://jenkins.mycollege.edu/job/sahayplus-build).
+    # Before, this posted to a placeholder host and failed on every push.
+    env:
+      JENKINS_URL: ${{ secrets.JENKINS_URL }}
     steps:
       - name: Trigger Jenkins Build
+        if: ${{ env.JENKINS_URL != '' }}
         run: |
-          curl -X POST -u "${{ secrets.JENKINS_USER }}:${{ secrets.JENKINS_TOKEN }}" \
-          "https://jenkins.example.com/job/sahayplus-build/build"
+          curl --fail -X POST -u "${{ secrets.JENKINS_USER }}:${{ secrets.JENKINS_TOKEN }}" \
+          "${JENKINS_URL}/build"
+      - name: Skip (no Jenkins configured)
+        if: ${{ env.JENKINS_URL == '' }}
+        run: echo "JENKINS_URL secret not set; skipping Jenkins trigger."
