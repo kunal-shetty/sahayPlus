@@ -1,31 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { errorResponse, HttpError, requireRowInCircle } from "@/lib/server-auth";
 
-// DELETE /api/notes/:id — Remove a contextual note
+// DELETE /api/notes/:id — the note's author or the primary caregiver
 export async function DELETE(
     req: NextRequest,
     { params }: { params: Promise<{ id: string }> },
 ) {
     try {
         const { id } = await params;
-
-        const { error } = await supabase
-            .from("contextual_notes")
-            .delete()
-            .eq("id", id);
-
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
+        const { user, access, row } = await requireRowInCircle(req, "contextual_notes", id);
+        if (row.created_by !== user.id && access !== "primary") {
+            throw new HttpError(403, "Only the person who wrote this note can remove it.");
         }
 
-        return NextResponse.json(
-            { message: "Note removed", id },
-            { status: 200 },
-        );
+        const { error } = await supabase.from("contextual_notes").delete().eq("id", id);
+        if (error) throw error;
+
+        return NextResponse.json({ message: "Note removed", id }, { status: 200 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to remove note" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to remove note");
     }
 }
