@@ -40,14 +40,14 @@ All users of the application.
 
 ### 2. `care_relationships`
 
-Links caregivers to care receivers (the "care circle").
+The "care circle": exactly one per care receiver. Every caregiver in it is
+listed in `care_members` (2b).
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `id` | UUID | Primary key |
-| `caregiver_id` | UUID | FK → users |
-| `alt_caregiver_id` | UUID | FK → users |
-| `care_receiver_id` | UUID | FK → users |
+| `caregiver_id` | UUID | FK → users. The **primary** caregiver (kept in sync with `care_members`) |
+| `care_receiver_id` | UUID | FK → users, **unique** |
 | `caregiver_status` | ENUM | `active`, `away`, `independent` |
 | `away_until` | TIMESTAMP | When caregiver returns |
 | `independent_times` | TEXT[] | Times care receiver manages alone |
@@ -55,6 +55,40 @@ Links caregivers to care receivers (the "care circle").
 | `longest_streak` | INTEGER | Best streak |
 | `total_days_tracked` | INTEGER | Total days using app |
 | `created_at` | TIMESTAMP | Relationship start date |
+
+---
+
+### 2b. `care_members`
+
+Many caregivers per care receiver, and many care receivers per caregiver.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID | Primary key |
+| `care_relationship_id` | UUID | FK → care_relationships |
+| `user_id` | UUID | FK → users (a caregiver) |
+| `member_role` | ENUM | `primary`, `member` (one primary per circle) |
+| `status` | ENUM | `pending` (waiting for approval), `active` |
+| `approved_by` | UUID | FK → users |
+| `approved_at` | TIMESTAMP | |
+| `created_at` | TIMESTAMP | |
+
+Unique on (`care_relationship_id`, `user_id`).
+
+**Who can do what**
+
+| Action | Care receiver | Primary caregiver | Caregiver (member) |
+|--------|:---:|:---:|:---:|
+| See the circle's data | ✅ | ✅ | ✅ |
+| Mark doses, message, notes, wellness, SOS | ✅ | ✅ | ✅ |
+| Add / edit / delete medicines | | ✅ | |
+| Update refill count, pharmacist note | | ✅ | ✅ |
+| Emergency & pharmacist contacts | | ✅ | |
+| Start / end a handover | | ✅ | |
+| Approve, remove, promote caregivers | | ✅ | |
+| Leave the care team | | (hand over primary first) | ✅ |
+
+A pending caregiver sees nothing until approved.
 
 ---
 
@@ -94,6 +128,9 @@ Daily medication taken/skipped records.
 | `marked_by` | UUID | FK → users (who marked it) |
 | `streak` | INTEGER | Consecutive days at logging time |
 | `created_at` | TIMESTAMP | Log creation time |
+
+Unique on (`medication_id`, `date`): one log per medicine per day, so a
+double tap can't record a dose twice.
 
 ---
 
@@ -184,6 +221,7 @@ Care messages between users.
 | `care_relationship_id` | UUID | FK → care_relationships |
 | `from_user_id` | UUID | FK → users |
 | `text` | TEXT | Message content |
+| `is_read` | BOOLEAN | Read by a recipient |
 | `created_at` | TIMESTAMP | Sent time |
 
 ---
@@ -278,21 +316,29 @@ Push notification records and logs.
 
 ## API Endpoints
 
+Every endpoint except `/auth/register` needs `Authorization: Bearer <Supabase
+access token>`. The caller is always taken from that token, never from the
+request body, and every endpoint checks the caller belongs to the care
+circle it touches (`lib/server-auth.ts`). Signing in happens directly
+against Supabase Auth (`supabase.auth.signInWithPassword`).
+
 ### Authentication
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/auth/register` | Register new user |
-| POST | `/auth/login` | Login |
-| POST | `/auth/logout` | Logout |
-| GET | `/auth/me` | Get current user |
+| POST | `/auth/register` | Create account (email, password, name, role); rate-limited |
+| GET | `/auth/me` | Current user and all their care circles |
+| POST | `/care-code/regenerate` | Care receiver gets a new care code |
 
 ### Care Relationships
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/care-relationships` | Create care circle |
 | GET | `/care-relationships` | List my care circles |
-| GET | `/care-relationships/:id` | Get specific relationship |
-| PATCH | `/care-relationships/:id` | Update (status, etc.) |
+| POST | `/care-relationships/link` | Caregiver enters a care code (first = primary, later = pending); rate-limited |
+| GET | `/care-relationships/:id` | Circle, receiver, primary caregiver, my access |
+| PATCH | `/care-relationships/:id` | Caregiver status, independent times |
+| GET | `/care-relationships/:id/members` | Care team |
+| PATCH | `/care-relationships/:id/members/:userId` | `approve` or `make_primary` (primary only) |
+| DELETE | `/care-relationships/:id/members/:userId` | Remove / decline (primary) or leave (self) |
 
 ### Medications
 | Method | Endpoint | Description |
@@ -344,14 +390,8 @@ Push notification records and logs.
 | POST | `/handover/end` | End handover |
 | GET | `/handover/current` | Get active handover |
 
----
-
-## Next Steps
-
-1. Choose a backend platform (Supabase recommended for speed)
-2. Create database migrations
-3. Implement authentication flow
-4. Build API routes
-5. Connect frontend to backend
-6. Add real-time subscriptions for timeline
-7. Implement push notifications
+### Notifications
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/notifications` | My notifications |
+| POST | `/notifications` | Notify every other caregiver in a circle |
