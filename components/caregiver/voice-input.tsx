@@ -7,6 +7,7 @@ import { useSahay } from "@/lib/sahay-context";
 import { cn } from "@/lib/utils";
 import { matchMedicationFromTranscript } from "@/lib/voice-matcher";
 import { playSuccessChime, unlockAudioContext } from "@/lib/audio-chime";
+import { authFetch } from "@/lib/auth-fetch";
 
 interface VoiceInputProps {
   className?: string;
@@ -139,7 +140,7 @@ export function VoiceInput({ className }: VoiceInputProps) {
       const formData = new FormData();
       formData.append("file", blob, `recording.${extension}`);
 
-      const transRes = await fetch("/api/voice/transcribe", {
+      const transRes = await authFetch("/api/voice/transcribe", {
         method: "POST",
         body: formData,
       });
@@ -170,14 +171,12 @@ export function VoiceInput({ className }: VoiceInputProps) {
       // 3. Fallback: LLM processing via /api/voice/process
       setStatus("processing");
       setMessage("Updating records...");
-      const procRes = await fetch("/api/voice/process", {
+      const procRes = await authFetch("/api/voice/process", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text,
-          userId: user?.id,
           careRelationshipId: user?.care_relationship_id,
-          medications: data.medications,
         }),
       });
       const procData = await procRes.json();
