@@ -40,6 +40,8 @@ import {
 
 import { MedicationForm } from "@/components/caregiver/medication-form";
 import { SettingsPanel } from "@/components/caregiver/settings-panel";
+import { ReceiverSwitcher } from "@/components/caregiver/receiver-switcher";
+import { PendingRequestsBanner } from "@/components/caregiver/care-team";
 import { CareConfidence } from "@/components/caregiver/care-confidence";
 import { DailyClosure } from "@/components/caregiver/daily-closure";
 import { CaregiverLayout } from "@/components/caregiver/caregiver-layout";
@@ -59,6 +61,7 @@ export default function DashboardPage() {
     getTodayWellness,
     getHumanInsights,
     resolveHelpRequest,
+    canManage,
   } = useSahay();
 
   const router = useRouter();
@@ -244,8 +247,11 @@ export default function DashboardPage() {
               <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
                 {data.careReceiver?.name}'s Health Dashboard
               </h1>
+              <div className="mt-1 mb-1">
+                <ReceiverSwitcher />
+              </div>
               <p className="text-sm md:text-base text-muted-foreground">
-                Caregiver View •{" "}
+                {canManage ? "Primary caregiver" : "Caregiver"} •{" "}
                 {new Date().toLocaleDateString("en-US", {
                   weekday: "long",
                   month: "long",
@@ -315,6 +321,8 @@ export default function DashboardPage() {
           </div>
         </header>
 
+        <PendingRequestsBanner />
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* LEFT COLUMN: Care Identity & Quick Tools */}
           <div className="col-span-1 lg:col-span-3 space-y-8 order-2 lg:order-1">
@@ -347,12 +355,18 @@ export default function DashboardPage() {
                 Quick Action
               </h3>
               <div className="space-y-4">
-                <button
-                  onClick={() => setShowAddForm(true)}
-                  className="w-full py-3 px-4 bg-white text-primary font-bold rounded-xl hover:bg-opacity-90 transition-all active:scale-95 shadow-md"
-                >
-                  Add Medication
-                </button>
+                {canManage ? (
+                  <button
+                    onClick={() => setShowAddForm(true)}
+                    className="w-full py-3 px-4 bg-white text-primary font-bold rounded-xl hover:bg-opacity-90 transition-all active:scale-95 shadow-md"
+                  >
+                    Add Medication
+                  </button>
+                ) : (
+                  <p className="text-sm text-white/80">
+                    Only the primary caregiver can add or change medicines.
+                  </p>
+                )}
                 <div className="pt-4 border-t border-white/20 flex flex-col items-center gap-2">
                   <p className="text-xs font-medium text-white/80 uppercase tracking-wider">
                     Voice Recording
@@ -676,12 +690,15 @@ export default function DashboardPage() {
                                   </p>
                                 </div>
                               </div>
-                              <button
-                                onClick={() => setEditingMed(med)}
-                                className="p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
-                              >
-                                <Settings className="w-5 h-5" />
-                              </button>
+                              {canManage && (
+                                <button
+                                  onClick={() => setEditingMed(med)}
+                                  aria-label={`Edit ${med.name}`}
+                                  className="p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
+                                >
+                                  <Settings className="w-5 h-5" />
+                                </button>
+                              )}
                             </motion.div>
                           );
                         })}
