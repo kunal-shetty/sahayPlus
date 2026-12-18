@@ -1,57 +1,38 @@
 /**
  * @file route.ts
- * @description API routes for managing medications.
- * Provides endpoints to list and add medications associated with a care relationship.
+ * @description List and add medications for a care circle.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { errorResponse, HttpError, requireCircle } from "@/lib/server-auth";
 
-/**
- * GET /api/medications
- * Retrieves a list of medications.
- *
- * @param {NextRequest} req - The incoming request. Optionally includes `care_relationship_id` as a query parameter.
- * @returns {Promise<NextResponse>} JSON response containing the list of medications, sorted by time of day and creation date.
- */
+const VALID_TIMES = ["morning", "afternoon", "evening"];
+
+/** GET /api/medications?care_relationship_id=… */
 export async function GET(req: NextRequest) {
     try {
-        const { searchParams } = new URL(req.url);
-        const careRelationshipId = searchParams.get("care_relationship_id");
+        const crId = new URL(req.url).searchParams.get("care_relationship_id");
+        await requireCircle(req, crId);
 
-        let query = supabase.from("medications").select("*");
-
-        if (careRelationshipId) {
-            query = query.eq("care_relationship_id", careRelationshipId);
-        }
-
-        const { data, error } = await query
+        const { data, error } = await supabase
+            .from("medications")
+            .select("*")
+            .eq("care_relationship_id", crId!)
             .order("time_of_day")
             .order("created_at");
-
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
+        if (error) throw error;
 
         return NextResponse.json({ medications: data }, { status: 200 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to fetch medications" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to fetch medications");
     }
 }
 
-/**
- * POST /api/medications
- * Adds a new medication record to the database.
- *
- * @param {NextRequest} req - The incoming request containing medication details in the body.
- * @returns {Promise<NextResponse>} JSON response with the created medication object.
- */
+/** POST /api/medications — primary caregiver only. */
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json();
+        const body = await req.json().catch(() => ({}));
         const {
             care_relationship_id,
             name,
@@ -64,22 +45,15 @@ export async function POST(req: NextRequest) {
             pharmacist_note,
         } = body;
 
-        if (!care_relationship_id || !name || !dosage || !time_of_day) {
-            return NextResponse.json(
-                {
-                    error: "Missing required fields: care_relationship_id, name, dosage, time_of_day",
-                },
-                { status: 400 },
-            );
-        }
+        await requireCircle(req, care_relationship_id, { manage: true });
 
-        const validTimes = ["morning", "afternoon", "evening"];
-        if (!validTimes.includes(time_of_day)) {
-            return NextResponse.json(
-                {
-                    error: `Invalid time_of_day. Must be one of: ${validTimes.join(", ")}`,
-                },
-                { status: 400 },
+        if (!name || !dosage || !time_of_day) {
+            throw new HttpError(400, "Missing required fields: name, dosage, time_of_day");
+        }
+        if (!VALID_TIMES.includes(time_of_day)) {
+            throw new HttpError(
+                400,
+                `Invalid time_of_day. Must be one of: ${VALID_TIMES.join(", ")}`,
             );
         }
 
@@ -87,31 +61,25 @@ export async function POST(req: NextRequest) {
             .from("medications")
             .insert({
                 care_relationship_id,
-                name,
-                dosage,
+                name: String(name).slice(0, 100),
+                dosage: String(dosage).slice(0, 50),
                 time_of_day,
                 time: time || null,
                 notes: notes || null,
                 simple_explanation: simple_explanation || null,
-                refill_days_left: refill_days_left || null,
+                refill_days_left: refill_days_left ?? null,
                 pharmacist_note: pharmacist_note || null,
                 is_active: true,
             })
             .select()
             .single();
-
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
+        if (error) throw error;
 
         return NextResponse.json(
             { message: "Medication added", medication: data },
             { status: 201 },
         );
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to add medication" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to add medication");
     }
 }
