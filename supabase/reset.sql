@@ -59,6 +59,7 @@ drop table if exists public.contextual_notes    cascade;
 drop table if exists public.timeline_events     cascade;
 drop table if exists public.medication_logs     cascade;
 drop table if exists public.medications         cascade;
+drop table if exists public.care_members        cascade;
 drop table if exists public.care_relationships  cascade;
 drop table if exists public.users               cascade;
 
@@ -67,6 +68,8 @@ drop type if exists public.notification_type   cascade;
 drop type if exists public.safety_check_status cascade;
 drop type if exists public.wellness_level      cascade;
 drop type if exists public.note_link_type      cascade;
+drop type if exists public.care_member_status  cascade;
+drop type if exists public.care_member_role    cascade;
 drop type if exists public.actor_type          cascade;
 drop type if exists public.timeline_event_type cascade;
 drop type if exists public.time_of_day         cascade;
