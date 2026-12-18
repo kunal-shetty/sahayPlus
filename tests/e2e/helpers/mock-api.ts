@@ -65,13 +65,107 @@ export const mockMedications = [
   },
 ];
 
+/** Unsigned JWT-shaped token; the app never verifies it in tests (APIs are mocked). */
+function fakeJwt(sub: string): string {
+  const enc = (o: object) =>
+    Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const exp = Math.floor(Date.now() / 1000) + 3600 * 24;
+  return `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ sub, exp, role: 'authenticated' })}.sig`;
+}
+
+/** A Supabase session object like signInWithPassword stores. */
+export function fakeSession(user: { id: string; email: string }) {
+  const expiresAt = Math.floor(Date.now() / 1000) + 3600 * 24;
+  return {
+    access_token: fakeJwt(user.id),
+    refresh_token: 'test-refresh-token',
+    token_type: 'bearer',
+    expires_in: 3600 * 24,
+    expires_at: expiresAt,
+    user: {
+      id: user.id,
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: user.email,
+      app_metadata: {},
+      user_metadata: {},
+      created_at: new Date().toISOString(),
+    },
+  };
+}
+
+/**
+ * Which mock user sent a request, read from the bearer token's `sub` (the
+ * real API does the same). Falls back to `fallback` without a token.
+ */
+function roleFromRequest(route: any, fallback: 'caregiver' | 'care_receiver'): 'caregiver' | 'care_receiver' {
+  const auth: string = route.request().headers()['authorization'] || '';
+  const token = auth.replace(/^Bearer\s+/i, '');
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    if (payload.sub === mockCaregiverUser.id) return 'caregiver';
+    if (payload.sub === mockSeniorUser.id) return 'care_receiver';
+  } catch {
+    // no / malformed token
+  }
+  return fallback;
+}
+
+/** The /api/auth/me payload for a mock user. */
+export function mockMe(role: 'caregiver' | 'care_receiver', linked = true) {
+  const user = role === 'caregiver' ? mockCaregiverUser : mockSeniorUser;
+  return {
+    user: { id: user.id, email: user.email, name: user.name, role: user.role, care_code: role === 'care_receiver' ? user.care_code : null },
+    circles: linked
+      ? [
+          {
+            id: mockCareRelationship.id,
+            access: role === 'caregiver' ? 'primary' : 'receiver',
+            status: 'active',
+            care_receiver: { id: mockSeniorUser.id, name: mockSeniorUser.name, nickname: 'Dada Ji' },
+            primary_caregiver_id: mockCaregiverUser.id,
+          },
+        ]
+      : [],
+  };
+}
+
+/**
+ * Makes the signed-in caregiver look unlinked until they enter a care code
+ * (registered after setupMockApi, so it takes precedence).
+ */
+export async function mockUnlinkedCaregiver(page: Page) {
+  let linked = false;
+  await page.route(/\/api\/care-relationships\/link/, async (route) => {
+    linked = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 'active',
+        access: 'primary',
+        relationship_id: mockCareRelationship.id,
+        care_receiver: { id: mockSeniorUser.id, name: mockSeniorUser.name },
+      }),
+    });
+  });
+  await page.route(/\/api\/auth\/me/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(mockMe('caregiver', linked)),
+    });
+  });
+}
+
 /**
  * Injects authenticated session directly into localStorage before page load.
  */
 export async function injectSession(page: Page, role: 'caregiver' | 'care_receiver') {
   const user = role === 'caregiver' ? mockCaregiverUser : mockSeniorUser;
-  await page.addInitScript((userData) => {
-    window.localStorage.setItem('sahay_user', JSON.stringify(userData));
+  await page.addInitScript(({ userData, session }) => {
+    // Same key as lib/supabase-client.ts (AUTH_STORAGE_KEY)
+    window.localStorage.setItem('sahay-auth', JSON.stringify(session));
     window.localStorage.setItem('sahay_onboarding_complete', 'true');
     window.localStorage.setItem(
       'sahay-app-data',
@@ -144,7 +238,7 @@ export async function injectSession(page: Page, role: 'caregiver' | 'care_receiv
         ],
       })
     );
-  }, user);
+  }, { userData: user, session: fakeSession(user) });
 }
 
 /**
@@ -153,38 +247,74 @@ export async function injectSession(page: Page, role: 'caregiver' | 'care_receiv
 export async function setupMockApi(page: Page, role: 'caregiver' | 'care_receiver' = 'care_receiver') {
   const activeUser = role === 'caregiver' ? mockCaregiverUser : mockSeniorUser;
 
-  // Intercept Auth Login
-  await page.route(/\/api\/auth\/login/, async (route) => {
+  // Supabase Auth (password sign-in, token refresh, sign-out): never hit the network.
+  await page.route(/\/auth\/v1\//, async (route) => {
+    const url = route.request().url();
+    if (url.includes('/logout')) {
+      await route.fulfill({ status: 204, body: '' });
+      return;
+    }
+    if (url.includes('/user')) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fakeSession(activeUser).user) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fakeSession(activeUser)) });
+  });
+
+  // Supabase realtime broadcasts (sent over REST before the socket joins).
+  await page.route(/\/realtime\/v1\/api\/broadcast/, async (route) => {
+    await route.fulfill({ status: 202, body: '' });
+  });
+
+  // Profile + circles for whoever the session belongs to
+  await page.route(/\/api\/auth\/me/, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({
-        message: 'Login successful',
-        user: activeUser,
-        care_relationship: mockCareRelationship,
-        is_new: false,
-      }),
+      body: JSON.stringify(mockMe(roleFromRequest(route, role))),
     });
   });
 
-  // Intercept Care Relationships (both /me and by id)
+  await page.route(/\/api\/auth\/register/, async (route) => {
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ user: mockMe(role).user }) });
+  });
+
+  // Care circles: link, members, and the circle itself
   await page.route(/\/api\/care-relationships/, async (route) => {
+    const url = route.request().url();
+    if (url.includes('/link')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'active',
+          access: 'primary',
+          relationship_id: mockCareRelationship.id,
+          care_receiver: { id: mockSeniorUser.id, name: mockSeniorUser.name },
+        }),
+      });
+      return;
+    }
+    if (url.includes('/members')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          members: [
+            { user_id: mockCaregiverUser.id, name: mockCaregiverUser.name, email: mockCaregiverUser.email, member_role: 'primary', status: 'active', joined_at: new Date().toISOString() },
+          ],
+        }),
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         relationship: mockCareRelationship,
-        user: activeUser,
-        care_receiver: {
-          id: 'cr-user-1',
-          name: 'Ramesh Patel',
-          email: 'senior@sahay.app',
-        },
-        caregiver: {
-          id: 'cg-user-1',
-          name: 'Anita Patel',
-          email: 'anita@sahay.app',
-        },
+        access: roleFromRequest(route, role) === 'caregiver' ? 'primary' : 'receiver',
+        care_receiver: { id: mockSeniorUser.id, name: 'Ramesh Patel', nickname: 'Dada Ji', care_code: mockSeniorUser.care_code },
+        primary_caregiver: { id: mockCaregiverUser.id, name: 'Anita Patel' },
       }),
     });
   });
