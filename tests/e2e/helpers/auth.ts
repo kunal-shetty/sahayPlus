@@ -11,31 +11,34 @@ import fs from 'fs';
  */
 
 /**
- * Performs a full login or signup process and saves the resulting
- * authentication state (cookies, localStorage) to a JSON file.
+ * Signs in (or creates the account first when name and role are given) and
+ * saves the resulting storage state, including the Supabase session.
  *
  * @param {Page} page - The Playwright Page instance to perform actions in.
- * @param {string} email - The email address of the user.
- * @param {string} [name] - Optional name for new user registration.
- * @param {string} [role] - Optional role ('caregiver' or 'care_receiver') for new user registration.
+ * @param {string} email - The user's email address.
+ * @param {string} password - The user's password (8+ characters for new accounts).
+ * @param {string} [name] - Name for a new account.
+ * @param {'caregiver' | 'care_receiver'} [role] - Role for a new account.
  * @returns {Promise<void>}
  */
-export async function loginAndSaveState(page: Page, email: string, name?: string, role?: string) {
+export async function loginAndSaveState(
+  page: Page,
+  email: string,
+  password: string,
+  name?: string,
+  role?: 'caregiver' | 'care_receiver',
+) {
   await page.goto('/login');
 
-  await page.fill('input[type="email"]', email);
-  await page.click('button:has-text("Continue")');
-
   if (name && role) {
-    // Wait for details step
-    await page.waitForSelector('input[type="text"]', { timeout: 5000 }).catch(() => {});
-
-    if (await page.locator('input[type="text"]').isVisible()) {
-      await page.fill('input[type="text"]', name);
-      await page.click(`text=${role}`);
-      await page.click('button:has-text("Get Started")');
-    }
+    await page.getByRole('button', { name: /Create an account/ }).click();
+    await page.locator('input[autocomplete="name"]').fill(name);
+    await page.click(`text=${role === 'caregiver' ? 'Caregiver' : 'Care Receiver'}`);
   }
+
+  await page.fill('input[type="email"]', email);
+  await page.locator('input[autocomplete="current-password"], input[autocomplete="new-password"]').fill(password);
+  await page.getByRole('button', { name: name && role ? /^Create account$/ : /^Sign in$/ }).click();
 
   // Verify login success
   await expect(page).not.toHaveURL('/login');
