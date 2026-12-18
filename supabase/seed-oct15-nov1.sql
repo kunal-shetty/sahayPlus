@@ -4,13 +4,26 @@
 -- Caregiver     : Kunal  (a145aa99-d6a4-4981-9582-f481d3226236)
 -- Alt caregiver : sakshi (73be6466-d69a-4184-bcd4-7160cd5d331e)
 --
--- Run AFTER truncating the public tables. auth.users must still contain the
+-- Run AFTER supabase/full-reset.sql. auth.users must still contain the
 -- three ids above (public.users.id references auth.users.id).
+--
+-- Login: all three demo accounts get the password  Sahay@2026
+-- (set in step 0 below; change it there if you like).
 -- All times are IST (Asia/Kolkata). 1 Nov is filled through the afternoon;
 -- the evening dose is left unlogged (still pending).
 -- =============================================================================
 
 begin;
+
+-- -----------------------------------------------------------------------------
+-- 0. Demo passwords (Supabase keeps pgcrypto in the "extensions" schema)
+-- -----------------------------------------------------------------------------
+update auth.users
+set encrypted_password = extensions.crypt('Sahay@2026', extensions.gen_salt('bf')),
+    email_confirmed_at = coalesce(email_confirmed_at, now())
+where id in ('4b3d2d00-e4fa-437b-8abd-16cde56cb5f7',
+             'a145aa99-d6a4-4981-9582-f481d3226236',
+             '73be6466-d69a-4184-bcd4-7160cd5d331e');
 
 -- Fixed ids so everything below can reference them
 -- relationship : 6bf08cde-e688-4991-8609-ae77bbeaf981
@@ -33,14 +46,22 @@ on conflict (id) do update set
 -- Streak: last miss is 26 Oct -> 27..31 Oct all complete = 5 days
 -- -----------------------------------------------------------------------------
 insert into public.care_relationships
-  (id, caregiver_id, alt_caregiver_id, care_receiver_id, caregiver_status,
+  (id, caregiver_id, care_receiver_id, caregiver_status,
    independent_times, current_streak, longest_streak, total_days_tracked, created_at)
 values
   ('6bf08cde-e688-4991-8609-ae77bbeaf981',
    'a145aa99-d6a4-4981-9582-f481d3226236',
-   '73be6466-d69a-4184-bcd4-7160cd5d331e',
    '4b3d2d00-e4fa-437b-8abd-16cde56cb5f7',
    'active', '{}', 5, 5, 17, '2026-08-07 21:10:04+05:30');
+
+-- Care team: Kunal is the primary caregiver, Sakshi an approved member
+insert into public.care_members
+  (care_relationship_id, user_id, member_role, status, approved_by, approved_at, created_at)
+values
+  ('6bf08cde-e688-4991-8609-ae77bbeaf981', 'a145aa99-d6a4-4981-9582-f481d3226236',
+   'primary', 'active', null, '2026-08-07 21:10:04+05:30', '2026-08-07 21:10:04+05:30'),
+  ('6bf08cde-e688-4991-8609-ae77bbeaf981', '73be6466-d69a-4184-bcd4-7160cd5d331e',
+   'member',  'active', 'a145aa99-d6a4-4981-9582-f481d3226236', '2026-08-07 21:12:00+05:30', '2026-08-07 21:11:00+05:30');
 
 -- -----------------------------------------------------------------------------
 -- 3. medications
@@ -202,9 +223,10 @@ from seed_wellness;
 
 -- -----------------------------------------------------------------------------
 -- 8. safety check on the unwell day (22 Oct), dismissed via fine check-in
+--    (a resolved check is stored as 'idle'; the enum has no 'dismissed')
 -- -----------------------------------------------------------------------------
 insert into public.safety_checks (care_relationship_id, status, triggered_at, resolved_at, escalated_to)
-values ('6bf08cde-e688-4991-8609-ae77bbeaf981', 'dismissed',
+values ('6bf08cde-e688-4991-8609-ae77bbeaf981', 'idle',
         '2026-10-22 11:00:00+05:30', '2026-10-22 11:44:00+05:30', null);
 
 insert into public.timeline_events (care_relationship_id, type, note, actor_id, actor_type, created_at) values
