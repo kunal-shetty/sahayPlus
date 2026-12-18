@@ -2,50 +2,74 @@
 
 /**
  * @file page.tsx
- * @description The Care Code page.
- * This page handles the connection between a caregiver and a care receiver.
- * - Caregivers use this page to enter a 6-character code to link with a receiver.
- * - Care receivers use this page to view and copy their unique care code to share.
+ * @description Linking with a care code.
+ * - Caregivers enter a care receiver's code.  The first caregiver becomes
+ *   primary straight away; later caregivers wait for the primary to approve.
+ *   Caregivers who already look after someone come here to add another person.
+ * - Care receivers see (and can replace) their own code.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Link2, ArrowRight, Loader2, Copy, Check } from "lucide-react";
+import {
+    Link2,
+    ArrowRight,
+    ArrowLeft,
+    Loader2,
+    Copy,
+    Check,
+    Clock,
+    RefreshCw,
+} from "lucide-react";
 import { useSahay } from "@/lib/sahay-context";
+import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 
-/**
- * CareCodePage component.
- * Dynamically renders either a code input (for caregivers) or a code display (for receivers).
- *
- * @returns {JSX.Element} The care code interface.
- */
 export default function CareCodePage() {
-    const { user, linkCareCode, logout } = useSahay();
+    const { user, linkCareCode, logout, circles, pendingCircles, refreshProfile } = useSahay();
     const router = useRouter();
     const [code, setCode] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
     const [copied, setCopied] = useState(false);
+    const [regenerating, setRegenerating] = useState(false);
 
     const isCaregiver = user?.role === "caregiver";
     const careCode = user?.care_code;
+    const hasCircles = circles.length > 0;
 
-    /**
-     * Validates and submits the 6-character care code to link the relationship.
-     * After successful linking, redirects the user to their respective home page.
-     */
+    // Whether you were already linked when the page opened.  Then you came on
+    // purpose (a caregiver adding another person, or a receiver sharing their
+    // code with another caregiver) and shouldn't be sent away.
+    const linkedOnOpen = useRef<boolean | null>(null);
+    if (linkedOnOpen.current === null && user) linkedOnOpen.current = !!user.care_relationship_id;
+
+    // Move on once linked: a caregiver links to this receiver, or a pending
+    // request gets approved (the context polls while unlinked).
+    useEffect(() => {
+        if (!user?.care_relationship_id || linkedOnOpen.current !== false) return;
+        router.replace(isCaregiver ? "/dashboard" : "/care-receiver");
+    }, [user?.care_relationship_id, isCaregiver, router]);
+
+    const linkedReceiver = !isCaregiver && !!user?.care_relationship_id;
+
     const handleLink = async () => {
-        if (code.length !== 6) return;
+        if (code.length !== 6 || isLoading) return;
         setIsLoading(true);
         setError("");
+        setNotice("");
 
         try {
-            await linkCareCode(code);
-            // Redirect based on user role after linking
-            router.push(
-                user?.role === "caregiver" ? "/dashboard" : "/care-receiver",
-            );
+            const result = await linkCareCode(code);
+            setCode("");
+            if (result.status === "active") {
+                router.push("/dashboard");
+            } else {
+                setNotice(
+                    `Request sent. ${result.receiverName}'s primary caregiver needs to approve you before you can see their care.`,
+                );
+            }
         } catch (err: any) {
             setError(err.message || "Invalid code. Please try again.");
         } finally {
@@ -53,9 +77,6 @@ export default function CareCodePage() {
         }
     };
 
-    /**
-     * Copies the user's unique care code to the clipboard.
-     */
     const handleCopy = async () => {
         if (careCode) {
             await navigator.clipboard.writeText(careCode);
@@ -64,8 +85,31 @@ export default function CareCodePage() {
         }
     };
 
+    const handleRegenerate = async () => {
+        setRegenerating(true);
+        setError("");
+        try {
+            await api.careCode.regenerate();
+            await refreshProfile();
+            setNotice("You have a new code. The old one no longer works.");
+        } catch (err: any) {
+            setError(err.message || "Could not create a new code.");
+        } finally {
+            setRegenerating(false);
+        }
+    };
+
     return (
         <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-background safe-top safe-bottom">
+            {((isCaregiver && hasCircles) || linkedReceiver) && (
+                <button
+                    onClick={() => router.push(isCaregiver ? "/dashboard" : "/care-receiver")}
+                    className="absolute top-6 left-6 flex items-center gap-2 text-muted-foreground hover:text-foreground"
+                >
+                    <ArrowLeft className="w-5 h-5" /> Back
+                </button>
+            )}
+
             <motion.div
                 className="text-center mb-10"
                 initial={{ opacity: 0, y: -20 }}
@@ -77,19 +121,20 @@ export default function CareCodePage() {
                     animate={{ scale: 1 }}
                     transition={{ type: "spring", delay: 0.2 }}
                 >
-                    <Link2
-                        className="w-10 h-10 text-sahay-blue"
-                        strokeWidth={1.5}
-                    />
+                    <Link2 className="w-10 h-10 text-sahay-blue" strokeWidth={1.5} />
                 </motion.div>
 
                 <h1 className="text-3xl font-semibold text-foreground mb-2">
-                    {isCaregiver ? "Link to Care Receiver" : "Your Care Code"}
+                    {isCaregiver
+                        ? hasCircles
+                            ? "Care for someone else"
+                            : "Link to Care Receiver"
+                        : "Your Care Code"}
                 </h1>
                 <p className="text-lg text-muted-foreground max-w-sm">
                     {isCaregiver
                         ? "Enter the 6-character code shared by the person you care for."
-                        : "Share this code with your caregiver so they can connect with you."}
+                        : "Share this code with your caregivers so they can connect with you."}
                 </p>
             </motion.div>
 
@@ -101,7 +146,6 @@ export default function CareCodePage() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.3 }}
                     >
-                        {/* Code input field: constrained to 6 uppercase alphanumeric characters */}
                         <input
                             type="text"
                             value={code}
@@ -116,6 +160,7 @@ export default function CareCodePage() {
                             onKeyDown={(e) => e.key === "Enter" && handleLink()}
                             placeholder="Enter 6-char code"
                             maxLength={6}
+                            aria-label="Care code"
                             className="w-full py-5 px-6 text-center text-3xl font-mono font-bold tracking-[0.5em]
                        bg-card border-2 border-border rounded-2xl
                        focus:outline-none focus:border-sahay-blue focus:ring-2 focus:ring-sahay-blue/20
@@ -142,6 +187,29 @@ export default function CareCodePage() {
                                 </>
                             )}
                         </motion.button>
+
+                        {pendingCircles.length > 0 && (
+                            <div className="mt-6 space-y-2">
+                                <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+                                    Waiting for approval
+                                </p>
+                                {pendingCircles.map((c) => (
+                                    <div
+                                        key={c.id}
+                                        className="flex items-center gap-3 p-4 rounded-2xl border-2 border-sahay-pending/40 bg-sahay-pending/10"
+                                    >
+                                        <Clock className="w-5 h-5 text-sahay-pending shrink-0" />
+                                        <p className="text-foreground">
+                                            <span className="font-semibold">{c.care_receiver.name}</span>
+                                            <span className="text-muted-foreground">
+                                                {" "}
+                                                — the primary caregiver hasn&apos;t approved you yet.
+                                            </span>
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </motion.div>
                 ) : (
                     <motion.div
@@ -150,7 +218,6 @@ export default function CareCodePage() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.3 }}
                     >
-                        {/* Code display area for care receivers */}
                         <div className="bg-card border-2 border-sahay-blue/30 rounded-2xl p-8 text-center">
                             <p className="text-sm text-muted-foreground mb-3 uppercase tracking-widest font-medium">
                                 Your Code
@@ -181,14 +248,37 @@ export default function CareCodePage() {
                             )}
                         </motion.button>
 
+                        <button
+                            onClick={handleRegenerate}
+                            disabled={regenerating}
+                            className="w-full flex items-center justify-center gap-2 text-muted-foreground text-base py-2 hover:text-foreground transition-colors disabled:opacity-50"
+                        >
+                            <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} />
+                            Shared it with the wrong person? Get a new code
+                        </button>
+
                         <p className="text-center text-muted-foreground text-base">
-                            Waiting for your caregiver to enter this code...
+                            {linkedReceiver
+                                ? "Another family member can enter this code to join your care team. Your main caregiver will approve them."
+                                : "Waiting for your caregiver to enter this code..."}
                         </p>
                     </motion.div>
                 )}
 
+                {notice && (
+                    <motion.p
+                        role="status"
+                        className="mt-4 text-center text-foreground text-base font-medium"
+                        initial={{ opacity: 0, y: 5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                    >
+                        {notice}
+                    </motion.p>
+                )}
+
                 {error && (
                     <motion.p
+                        role="alert"
                         className="mt-4 text-center text-destructive text-base font-medium"
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -197,7 +287,6 @@ export default function CareCodePage() {
                     </motion.p>
                 )}
 
-                {/* Logout option to restart auth process */}
                 <button
                     onClick={() => {
                         logout();
