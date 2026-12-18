@@ -1,18 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { actorTypeOf, errorResponse, logIfError, requireCircle } from "@/lib/server-auth";
 
-// POST /api/safety-check/trigger — Trigger a safety check
+// POST /api/safety-check/trigger — start an "Are you okay?" check
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json();
+        const body = await req.json().catch(() => ({}));
         const { care_relationship_id } = body;
-
-        if (!care_relationship_id) {
-            return NextResponse.json(
-                { error: "Missing required field: care_relationship_id" },
-                { status: 400 },
-            );
-        }
+        const { user } = await requireCircle(req, care_relationship_id);
 
         const { data, error } = await supabase
             .from("safety_checks")
@@ -23,29 +18,24 @@ export async function POST(req: NextRequest) {
             })
             .select()
             .single();
+        if (error) throw error;
 
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
-
-        if (data) {
+        logIfError(
+            "safety check timeline event",
             await supabase.from("timeline_events").insert({
                 care_relationship_id,
                 type: "safety_check_triggered",
                 note: "Safety check triggered",
-                actor_type: "care_receiver",
-                actor_id: null as any,
-            });
-        }
+                actor_type: actorTypeOf(user),
+                actor_id: user.id,
+            }),
+        );
 
         return NextResponse.json(
             { message: "Safety check triggered", safetyCheck: data },
             { status: 201 },
         );
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to trigger safety check" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to trigger safety check");
     }
 }
