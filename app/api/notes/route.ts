@@ -1,118 +1,103 @@
 /**
  * @file route.ts
- * @description API routes for managing contextual notes.
- * Provides endpoints to list and create short-term notes linked to specific days or medications.
+ * @description Short contextual notes linked to a day or a medication.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { toLocalDateString } from "@/lib/utils";
+import {
+    actorTypeOf,
+    errorResponse,
+    HttpError,
+    isUuid,
+    logIfError,
+    requireCircle,
+} from "@/lib/server-auth";
 
-/**
- * GET /api/notes
- * Retrieves a list of contextual notes.
- *
- * @param {NextRequest} req - The incoming request. Optionally includes `care_relationship_id` as a query parameter.
- * @returns {Promise<NextResponse>} JSON response containing the list of notes, sorted by creation date.
- */
+/** GET /api/notes?care_relationship_id=… */
 export async function GET(req: NextRequest) {
     try {
-        const { searchParams } = new URL(req.url);
-        const careRelationshipId = searchParams.get("care_relationship_id");
+        const crId = new URL(req.url).searchParams.get("care_relationship_id");
+        await requireCircle(req, crId);
 
-        let query = supabase.from("contextual_notes").select("*");
-
-        if (careRelationshipId) {
-            query = query.eq("care_relationship_id", careRelationshipId);
-        }
-
-        const { data, error } = await query.order("created_at", {
-            ascending: false,
-        });
-
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
+        const { data, error } = await supabase
+            .from("contextual_notes")
+            .select("*")
+            .eq("care_relationship_id", crId!)
+            .order("created_at", { ascending: false });
+        if (error) throw error;
 
         return NextResponse.json({ notes: data }, { status: 200 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to fetch notes" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to fetch notes");
     }
 }
 
-/**
- * POST /api/notes
- * Adds a new contextual note and creates a corresponding timeline event.
- *
- * @param {NextRequest} req - The incoming request containing the note details in the body.
- * @returns {Promise<NextResponse>} JSON response with the created note object.
- */
+/** POST /api/notes — created_by is always the signed-in user. */
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json();
-        const {
-            care_relationship_id,
-            text,
-            linked_type,
-            linked_medication_id,
-            linked_date,
-            created_by,
-        } = body;
+        const body = await req.json().catch(() => ({}));
+        const { care_relationship_id, text, linked_type, linked_medication_id, linked_date } = body;
+        const { user } = await requireCircle(req, care_relationship_id);
 
-        if (!care_relationship_id || !text || !linked_type || !created_by) {
-            return NextResponse.json(
-                {
-                    error: "Missing required fields: care_relationship_id, text, linked_type, created_by",
-                },
-                { status: 400 },
-            );
+        if (typeof text !== "string" || !text.trim()) {
+            throw new HttpError(400, "Note text is required");
+        }
+        if (!["medication", "day"].includes(linked_type)) {
+            throw new HttpError(400, 'linked_type must be "medication" or "day"');
         }
 
-        const validLinkedTypes = ["medication", "day"];
-        if (!validLinkedTypes.includes(linked_type)) {
-            return NextResponse.json(
-                {
-                    error: `Invalid linked_type. Must be one of: ${validLinkedTypes.join(", ")}`,
-                },
-                { status: 400 },
-            );
+        const row: Record<string, any> = {
+            care_relationship_id,
+            text: text.trim().slice(0, 2000),
+            linked_type,
+            created_by: user.id,
+            linked_medication_id: null,
+            linked_date: null,
+        };
+
+        if (linked_type === "medication") {
+            if (!isUuid(linked_medication_id)) {
+                throw new HttpError(400, "linked_medication_id is required for medication notes");
+            }
+            const { data: med } = await supabase
+                .from("medications")
+                .select("care_relationship_id")
+                .eq("id", linked_medication_id)
+                .maybeSingle();
+            if (med?.care_relationship_id !== care_relationship_id) {
+                throw new HttpError(400, "That medication is not in this care circle");
+            }
+            row.linked_medication_id = linked_medication_id;
+        } else {
+            // The table requires a date for day notes; default to today.
+            row.linked_date =
+                typeof linked_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(linked_date)
+                    ? linked_date
+                    : toLocalDateString();
         }
 
         const { data, error } = await supabase
             .from("contextual_notes")
-            .insert({
-                care_relationship_id,
-                text,
-                linked_type,
-                linked_medication_id: linked_medication_id || null,
-                linked_date: linked_date || null,
-                created_by,
-            })
+            .insert(row)
             .select()
             .single();
+        if (error) throw error;
 
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
-
-        // Automatically add a corresponding event to the timeline
-        await supabase.from("timeline_events").insert({
-            care_relationship_id,
-            type: "note_added",
-            note: text,
-            actor_id: created_by,
-        });
-
-        return NextResponse.json(
-            { message: "Note added", note: data },
-            { status: 201 },
+        logIfError(
+            "note timeline event",
+            await supabase.from("timeline_events").insert({
+                care_relationship_id,
+                type: "note_added",
+                note: row.text,
+                actor_id: user.id,
+                actor_type: actorTypeOf(user),
+            }),
         );
+
+        return NextResponse.json({ message: "Note added", note: data }, { status: 201 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to add note" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to add note");
     }
 }
