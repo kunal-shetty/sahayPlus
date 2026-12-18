@@ -1,90 +1,101 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { errorResponse, HttpError, requireRowInCircle } from "@/lib/server-auth";
 
-// GET /api/medications/:id — Get a specific medication
-export async function GET(
-    req: NextRequest,
-    { params }: { params: Promise<{ id: string }> },
-) {
+type Params = { params: Promise<{ id: string }> };
+
+const VALID_TIMES = ["morning", "afternoon", "evening"];
+
+/** Columns a client may change, and whether changing them needs the primary. */
+const EDITABLE: Record<string, { primaryOnly: boolean }> = {
+    name: { primaryOnly: true },
+    dosage: { primaryOnly: true },
+    time_of_day: { primaryOnly: true },
+    time: { primaryOnly: true },
+    notes: { primaryOnly: true },
+    simple_explanation: { primaryOnly: true },
+    is_active: { primaryOnly: true },
+    // Day-to-day upkeep any caregiver can do:
+    refill_days_left: { primaryOnly: false },
+    pharmacist_note: { primaryOnly: false },
+};
+
+/** GET /api/medications/:id */
+export async function GET(req: NextRequest, { params }: Params) {
     try {
         const { id } = await params;
-
-        const { data, error } = await supabase
-            .from("medications")
-            .select("*")
-            .eq("id", id)
-            .single();
-
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 404 });
-        }
-
-        return NextResponse.json({ medication: data }, { status: 200 });
+        const { row } = await requireRowInCircle(req, "medications", id);
+        return NextResponse.json({ medication: row }, { status: 200 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to fetch medication" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to fetch medication");
     }
 }
 
-// PATCH /api/medications/:id — Update a medication
-export async function PATCH(
-    req: NextRequest,
-    { params }: { params: Promise<{ id: string }> },
-) {
+/**
+ * PATCH /api/medications/:id — only the columns in EDITABLE are accepted;
+ * anything else (ids, care_relationship_id, timestamps) is rejected.
+ */
+export async function PATCH(req: NextRequest, { params }: Params) {
     try {
         const { id } = await params;
-        const body = await req.json();
+        const body = await req.json().catch(() => ({}));
+
+        const unknown = Object.keys(body).filter((k) => !(k in EDITABLE));
+        if (unknown.length) {
+            throw new HttpError(400, `These fields can't be changed: ${unknown.join(", ")}`);
+        }
+        const updates: Record<string, any> = {};
+        for (const key of Object.keys(EDITABLE)) {
+            if (body[key] !== undefined) updates[key] = body[key];
+        }
+        if (Object.keys(updates).length === 0) {
+            throw new HttpError(400, "Nothing to update");
+        }
+        if (updates.time_of_day !== undefined && !VALID_TIMES.includes(updates.time_of_day)) {
+            throw new HttpError(400, "Invalid time_of_day");
+        }
+        if (
+            updates.refill_days_left !== undefined &&
+            updates.refill_days_left !== null &&
+            (!Number.isInteger(updates.refill_days_left) || updates.refill_days_left < 0)
+        ) {
+            throw new HttpError(400, "refill_days_left must be a whole number of days");
+        }
+
+        const needsPrimary = Object.keys(updates).some((k) => EDITABLE[k].primaryOnly);
+        await requireRowInCircle(req, "medications", id, {
+            manage: needsPrimary,
+            caregiverOnly: true,
+        });
 
         const { data, error } = await supabase
             .from("medications")
-            .update({ ...body, updated_at: new Date().toISOString() })
+            .update({ ...updates, updated_at: new Date().toISOString() })
             .eq("id", id)
             .select()
             .single();
-
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
+        if (error) throw error;
 
         return NextResponse.json(
             { message: "Medication updated", medication: data },
             { status: 200 },
         );
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to update medication" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to update medication");
     }
 }
 
-// DELETE /api/medications/:id — Remove a medication
-export async function DELETE(
-    req: NextRequest,
-    { params }: { params: Promise<{ id: string }> },
-) {
+/** DELETE /api/medications/:id — primary caregiver only. */
+export async function DELETE(req: NextRequest, { params }: Params) {
     try {
         const { id } = await params;
+        await requireRowInCircle(req, "medications", id, { manage: true });
 
-        const { error } = await supabase
-            .from("medications")
-            .delete()
-            .eq("id", id);
+        const { error } = await supabase.from("medications").delete().eq("id", id);
+        if (error) throw error;
 
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
-
-        return NextResponse.json(
-            { message: "Medication removed", id },
-            { status: 200 },
-        );
+        return NextResponse.json({ message: "Medication removed", id }, { status: 200 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to remove medication" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to remove medication");
     }
 }
