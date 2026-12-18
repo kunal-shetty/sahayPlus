@@ -23,6 +23,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { CareTeam } from "@/components/caregiver/care-team";
 
 /**
  * Fluid Care Roles Page
@@ -37,6 +38,7 @@ export default function RolesPage() {
     setCareReceiverIndependence,
     startHandover,
     endHandover,
+    canManage,
   } = useSahay();
   const router = useRouter();
   const [awayDays, setAwayDays] = useState(1);
@@ -99,6 +101,9 @@ export default function RolesPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-6">
+        {/* Care Team: multiple caregivers per care receiver */}
+        <CareTeam />
+
         {/* Caregiver Status */}
         <section className="mb-8">
           <div className="flex items-center gap-2 mb-4">
@@ -254,13 +259,19 @@ export default function RolesPage() {
                 </div>
               </div>
 
-              <button
-                onClick={endHandover}
-                className="w-full py-2.5 px-4 bg-background border border-border hover:bg-secondary text-foreground font-semibold text-sm rounded-xl transition-all"
-              >
-                Resume Full Care (End Handover)
-              </button>
+              {canManage && (
+                <button
+                  onClick={endHandover}
+                  className="w-full py-2.5 px-4 bg-background border border-border hover:bg-secondary text-foreground font-semibold text-sm rounded-xl transition-all"
+                >
+                  Resume Full Care (End Handover)
+                </button>
+              )}
             </div>
+          ) : !canManage ? (
+            <p className="p-4 rounded-xl border-2 border-dashed border-border bg-card text-muted-foreground">
+              Only the primary caregiver can start a handover.
+            </p>
           ) : (
             <div className="space-y-3">
               <button
