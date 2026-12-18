@@ -14,6 +14,33 @@ Sahay+ is built on the principle of **Calm Technology**. Instead of loud alarms 
 
 ---
 
+## 🔧 Setup
+
+1. Copy your Supabase keys into `.env` (`NEXT_PUBLIC_SUPABASE_URL`,
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and
+   `GROQ_API_KEY` for voice).
+2. In the Supabase SQL editor run `supabase/full-reset.sql` (⚠️ wipes all
+   app data), then `supabase/seed-oct15-nov1.sql` and
+   `supabase/seed-nov2.sql` for demo data.
+3. `npm ci && npm run dev`.
+
+Demo logins (password `Sahay@2026`): `harsh@gmail.com` (care receiver),
+`kunal@gmail.com` (primary caregiver), `sakshi@gmail.com` (caregiver).
+
+### Accounts and care teams
+
+* Sign in with **email + password** (Supabase Auth).
+* A care receiver gets a 6-character **care code**. The first caregiver who
+  enters it becomes the **primary caregiver**; anyone after that joins once
+  the primary approves them (Care Roles → Care team).
+* A caregiver can look after **several people**: use the "Caring for …"
+  switcher on the dashboard, or "Care for someone else" to add one.
+* The primary caregiver manages medicines, contacts and handovers, and can
+  hand the primary role to someone else. See `docs/BACKEND_SCHEMA.md` for
+  the full permission table.
+
+---
+
 ## 🚦 2. Entry & Role Selection
 
 ### Page: `RoleSelection`
