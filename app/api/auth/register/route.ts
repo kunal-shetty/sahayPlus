@@ -1,76 +1,90 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { generateUniqueCareCode } from "@/lib/circles";
+import {
+    clientIp,
+    enforceRateLimit,
+    errorResponse,
+    HttpError,
+} from "@/lib/server-auth";
 
-// POST /api/auth/register — Register a new user
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VALID_ROLES = ["caregiver", "care_receiver"] as const;
+
+/**
+ * POST /api/auth/register — create an account with email + password.
+ *
+ * The account is created with the admin API (email pre-confirmed, so no
+ * email delivery is needed), then the browser signs in with
+ * supabase.auth.signInWithPassword.  Signing in never goes through this
+ * server: Supabase Auth checks the password and rate-limits attempts.
+ */
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json();
-        const { email, password, phone, name, nickname, role } = body;
+        enforceRateLimit(`register:${clientIp(req)}`, 10, 15 * 60_000);
 
-        if (!email || !password || !name || !role) {
-            return NextResponse.json(
-                {
-                    error: "Missing required fields: email, password, name, role",
-                },
-                { status: 400 },
-            );
+        const body = await req.json().catch(() => ({}));
+        const email = String(body.email || "").trim().toLowerCase();
+        const password = String(body.password || "");
+        const name = String(body.name || "").trim();
+        const role = body.role;
+
+        if (!EMAIL_RE.test(email) || email.length > 254) {
+            throw new HttpError(400, "Please enter a valid email address.");
+        }
+        if (password.length < 8 || password.length > 72) {
+            throw new HttpError(400, "Password must be 8 to 72 characters long.");
+        }
+        if (!name || name.length > 100) {
+            throw new HttpError(400, "Please enter your name (up to 100 characters).");
+        }
+        if (!VALID_ROLES.includes(role)) {
+            throw new HttpError(400, "Please choose caregiver or care receiver.");
         }
 
-        const validRoles = ["caregiver", "care_receiver", "pharmacist"];
-        if (!validRoles.includes(role)) {
-            return NextResponse.json(
-                {
-                    error: `Invalid role. Must be one of: ${validRoles.join(", ")}`,
-                },
-                { status: 400 },
-            );
-        }
-
-        // Sign up with Supabase Auth
-        const { data: authData, error: authError } = await supabase.auth.signUp(
-            {
+        const { data: created, error: createError } =
+            await supabase.auth.admin.createUser({
                 email,
                 password,
-            },
-        );
+                email_confirm: true,
+                user_metadata: { name, role },
+            });
 
-        if (authError) {
-            return NextResponse.json(
-                { error: authError.message },
-                { status: 400 },
-            );
+        if (createError || !created?.user) {
+            const msg = createError?.message?.toLowerCase() || "";
+            if (msg.includes("already") || createError?.status === 422) {
+                throw new HttpError(
+                    409,
+                    "An account with this email already exists. Please sign in instead.",
+                );
+            }
+            console.error("[register] createUser failed:", createError);
+            throw new HttpError(500, "Could not create the account. Please try again.");
         }
 
-        // Insert user profile into users table
-        const { data: user, error: userError } = await supabase
+        const care_code =
+            role === "care_receiver" ? await generateUniqueCareCode() : null;
+
+        // The handle_new_user trigger normally creates the row; upsert so this
+        // still works if the trigger is missing.
+        const { data: user, error: profileError } = await supabase
             .from("users")
-            .insert({
-                id: authData.user?.id,
-                email,
-                phone: phone || null,
-                name,
-                nickname: nickname || null,
-                role,
-                prefer_voice_confirm: false,
-            })
-            .select()
+            .upsert(
+                { id: created.user.id, email, name, role, care_code },
+                { onConflict: "id" },
+            )
+            .select("id, email, name, role, care_code")
             .single();
 
-        if (userError) {
-            return NextResponse.json(
-                { error: userError.message },
-                { status: 500 },
-            );
+        if (profileError) {
+            // Don't leave a half-created account behind.
+            await supabase.auth.admin.deleteUser(created.user.id);
+            console.error("[register] profile upsert failed:", profileError);
+            throw new HttpError(500, "Could not create the account. Please try again.");
         }
 
-        return NextResponse.json(
-            { message: "User registered successfully", user },
-            { status: 201 },
-        );
+        return NextResponse.json({ user }, { status: 201 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to register user" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Could not create the account");
     }
 }
