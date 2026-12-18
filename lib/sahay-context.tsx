@@ -30,7 +30,8 @@ import {
   generateId,
   defaultAppData,
 } from './types'
-import { api } from './api'
+import { api, type CircleSummary } from './api'
+import { authFetch } from './auth-fetch'
 import { toLocalDateString } from './utils'
 import { showNotification } from './notifications'
 import { supabase } from './supabase-client'
@@ -51,8 +52,13 @@ import { stopCaregiverEmergencySiren, stopHeartbeatPulse } from './audio-chime'
  * and caregiver-receiver relationships.
  */
 
-// localStorage key for persisting auth
-const AUTH_STORAGE_KEY = 'sahay_user'
+// Old (insecure) session cache from before password login; cleared on load.
+const LEGACY_AUTH_STORAGE_KEY = 'sahay_user'
+// Remembers which care receiver a caregiver last had open.
+const activeCircleKey = (userId: string) => `sahay_active_circle:${userId}`
+
+/** How the signed-in user relates to the open care circle. */
+export type CircleAccess = 'receiver' | 'primary' | 'member'
 
 /**
  * Represents the authenticated user session.
@@ -63,8 +69,15 @@ export interface SahayUser {
   name: string
   role: 'caregiver' | 'care_receiver'
   care_code?: string
+  /** The care circle currently open (for caregivers: the selected receiver). */
   care_relationship_id?: string
+  /** Your access in the open circle. */
+  access?: CircleAccess
+  /** Every circle you belong to, including pending join requests. */
+  circles: CircleSummary[]
 }
+
+export type { CircleSummary }
 
 /**
  * The shape of the global state and methods provided by the SahayProvider.
@@ -81,12 +94,30 @@ interface SahayContextValue {
   // Auth
   /** The currently authenticated user, or null if not logged in. */
   user: SahayUser | null
-  /** Authenticates a user and initializes the session. */
-  login: (user: any, careRelationship: any) => void
-  /** Logs out the current user and clears state. */
+  /** Signs in with email + password. Throws with a readable message on failure. */
+  signIn: (email: string, password: string) => Promise<void>
+  /** Creates an account and signs in. */
+  signUp: (details: { email: string; password: string; name: string; role: 'caregiver' | 'care_receiver' }) => Promise<void>
+  /** Signs out and clears state. */
   logout: () => void
-  /** Links a care receiver to a caregiver using a shared care code. */
-  linkCareCode: (code: string) => Promise<void>
+  /**
+   * Caregiver enters a care code.  Resolves with "active" when linked
+   * straight away (first caregiver), or "pending" when the primary
+   * caregiver still has to approve.
+   */
+  linkCareCode: (code: string) => Promise<{ status: 'active' | 'pending'; receiverName: string }>
+  /** Re-reads your profile and circles from the server. */
+  refreshProfile: () => Promise<void>
+
+  // Care circles (multiple receivers / caregivers)
+  /** Active circles you can open. */
+  circles: CircleSummary[]
+  /** Join requests still waiting for a primary caregiver's approval. */
+  pendingCircles: CircleSummary[]
+  /** Opens another care receiver's circle (caregivers with several receivers). */
+  switchCircle: (relationshipId: string) => void
+  /** True when you are the primary caregiver of the open circle. */
+  canManage: boolean
 
   /** Sets the active role for the current user in state. */
   setUserRole: (role: UserRole) => void
@@ -282,7 +313,7 @@ async function currentHandoverId(crId: string): Promise<string | null> {
  */
 async function resolveSafetyCheckId(crId: string, triggeredAt: string): Promise<string | null> {
   try {
-    const res = await fetch(`/api/safety-checks?care_relationship_id=${crId}&triggered_at=${encodeURIComponent(triggeredAt)}`)
+    const res = await authFetch(`/api/safety-checks?care_relationship_id=${crId}&triggered_at=${encodeURIComponent(triggeredAt)}`)
     if (!res.ok) return null
     const payload = await res.json()
     return payload?.safety_check?.id ?? null
@@ -324,126 +355,164 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   /** Safely returns the current care relationship ID. */
   const getCareRelId = useCallback(() => user?.care_relationship_id || '', [user])
 
-  /**
-   * Restores the user session from localStorage on initial mount.
-   */
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(AUTH_STORAGE_KEY)
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored) as SahayUser
-          setUser(parsed)
-          setData((prev) => ({
-            ...prev,
-            userRole: parsed.role === 'caregiver' ? 'caregiver' : 'careReceiver',
-            careReceiver: parsed.role === 'care_receiver' ? { name: parsed.name, nickname: 'Dada Ji' } : prev.careReceiver,
-            caregiver: parsed.role === 'caregiver' ? { name: parsed.name, setupComplete: true, roleStatus: 'active' } : prev.caregiver,
-          }))
-        } catch {
-          localStorage.removeItem(AUTH_STORAGE_KEY)
-        }
-      }
-    }
-    setIsLoading(false)
-  }, [])
+  /** Keeps the open circle id readable from long-lived callbacks. */
+  const crIdRef = useRef('')
+  crIdRef.current = user?.care_relationship_id || ''
 
   /**
-   * Re-fetches the user profile and relationship from the DB.
-   * This ensures the client picks up relationship changes made on other devices.
+   * Fetches the profile and circles for the signed-in session and picks
+   * which circle to open: the one already open if still valid, else the
+   * one opened last time, else the first.
    */
-  const refreshUserFromDb = useCallback(async () => {
-    if (!user?.id) return
-    try {
-      const res = await fetch(
-        `/api/care-relationships/me?user_id=${encodeURIComponent(user.id)}`
-      )
-      if (!res.ok) return
-      const payload = await res.json()
-      const freshUser = payload?.user
-      const rel = payload?.relationship
-      if (!freshUser) return
+  const loadProfile = useCallback(async (): Promise<void> => {
+    const { data: sessionData } = await supabase.auth.getSession()
+    if (!sessionData.session) return
 
-      const updated: SahayUser = {
-        ...user,
-        email: freshUser.email || user.email,
-        name: freshUser.name || user.name,
-        role: (freshUser.role as SahayUser['role']) || user.role,
-        care_code: freshUser.care_code || user.care_code,
-        care_relationship_id: rel ? String(rel.id) : user.care_relationship_id,
-      }
-
-      if (
-        updated.care_relationship_id !== user.care_relationship_id ||
-        updated.care_code !== user.care_code ||
-        updated.name !== user.name
-      ) {
-        setUser(updated)
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated))
-      }
-    } catch (err) {
-      console.error('[Sahay] refreshUserFromDb failed:', err)
+    const { user: profile, circles } = await api.auth.me()
+    if (!profile || (profile.role !== 'caregiver' && profile.role !== 'care_receiver')) {
+      return
     }
-  }, [user])
 
-  /**
-   * Handles the login process by setting the user session and initializing state.
-   */
-  const login = useCallback((userData: any, careRelationship: any) => {
-    const u: SahayUser = {
-      id: String(userData.id),
-      email: userData.email,
-      name: userData.name,
-      role: userData.role,
-      care_code: userData.care_code || undefined,
-      care_relationship_id: careRelationship ? String(careRelationship.id) : undefined,
-    }
-    setUser(u)
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(u))
-    setData({
-      ...defaultAppData,
-      userRole: u.role === 'caregiver' ? 'caregiver' : 'careReceiver',
-      caregiver: u.role === 'caregiver' ? { name: u.name, setupComplete: true, roleStatus: 'active' } : null,
-      careReceiver: u.role === 'care_receiver' ? { name: u.name, preferVoiceConfirm: false } : null,
+    const active = circles.filter((c) => c.status === 'active')
+    setUser((current) => {
+      const stored = typeof window !== 'undefined'
+        ? localStorage.getItem(activeCircleKey(profile.id))
+        : null
+      const chosen =
+        active.find((c) => c.id === current?.care_relationship_id) ||
+        active.find((c) => c.id === stored) ||
+        active[0]
+
+      const next: SahayUser = {
+        id: String(profile.id),
+        email: profile.email,
+        name: profile.name,
+        role: profile.role,
+        care_code: profile.care_code || undefined,
+        care_relationship_id: chosen?.id,
+        access: chosen?.access,
+        circles,
+      }
+      // Keep the same object when nothing changed, so effects don't re-run.
+      if (current && JSON.stringify(current) === JSON.stringify(next)) return current
+      return next
     })
   }, [])
 
   /**
-   * Logs out the user by clearing session and state.
+   * Restores the Supabase session on mount and follows sign-in / sign-out
+   * (including in other tabs).
    */
+  useEffect(() => {
+    let cancelled = false
+    if (typeof window !== 'undefined') localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY)
+
+    loadProfile()
+      .catch((err) => console.warn('[Sahay] restore session failed:', err))
+      .finally(() => {
+        if (!cancelled) setIsLoading(false)
+      })
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        setUser(null)
+        setData(defaultAppData)
+      }
+    })
+    return () => {
+      cancelled = true
+      sub.subscription.unsubscribe()
+    }
+  }, [loadProfile])
+
+  // Mirror the signed-in user into the role/profile parts of app data.
+  useEffect(() => {
+    if (!user) return
+    setData((prev) => ({
+      ...prev,
+      userRole: user.role === 'caregiver' ? 'caregiver' : 'careReceiver',
+      caregiver: user.role === 'caregiver'
+        ? { ...(prev.caregiver || { setupComplete: true, roleStatus: 'active' as CareRoleStatus }), name: user.name }
+        : prev.caregiver,
+      careReceiver: user.role === 'care_receiver'
+        ? { ...(prev.careReceiver || { preferVoiceConfirm: false }), name: user.name }
+        : prev.careReceiver,
+    }))
+  }, [user?.id, user?.role, user?.name])
+
+  /** Re-reads the profile so changes made on other devices show up. */
+  const refreshUserFromDb = useCallback(async () => {
+    try {
+      await loadProfile()
+    } catch (err) {
+      console.warn('[Sahay] refreshUserFromDb failed:', err)
+    }
+  }, [loadProfile])
+
+  /** Signs in with email + password through Supabase Auth. */
+  const signIn = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    })
+    if (error) {
+      throw new Error(
+        error.message.toLowerCase().includes('invalid login')
+          ? 'Wrong email or password.'
+          : error.message,
+      )
+    }
+    setData(defaultAppData)
+    await loadProfile()
+  }, [loadProfile])
+
+  /** Creates an account, then signs in. */
+  const signUp = useCallback(async (details: {
+    email: string; password: string; name: string; role: 'caregiver' | 'care_receiver'
+  }) => {
+    await api.auth.register(details)
+    await signIn(details.email, details.password)
+  }, [signIn])
+
+  /** Signs out everywhere in this browser and clears state. */
   const logout = useCallback(() => {
     setUser(null)
-    localStorage.removeItem(AUTH_STORAGE_KEY)
     setData(defaultAppData)
+    supabase.auth.signOut().catch((err) => console.warn('[Sahay] signOut failed:', err))
+  }, [])
+
+  /** Opens another care receiver's circle. */
+  const switchCircle = useCallback((relationshipId: string) => {
+    setUser((current) => {
+      if (!current || current.care_relationship_id === relationshipId) return current
+      const circle = current.circles.find((c) => c.id === relationshipId && c.status === 'active')
+      if (!circle) return current
+      localStorage.setItem(activeCircleKey(current.id), relationshipId)
+      // Start from a clean slate so one person's data never shows under another's name.
+      setData((prev) => ({
+        ...defaultAppData,
+        userRole: prev.userRole,
+        caregiver: prev.caregiver ? { ...prev.caregiver, handover: { isActive: false } } : prev.caregiver,
+      }))
+      return { ...current, care_relationship_id: relationshipId, access: circle.access }
+    })
   }, [])
 
   /**
-   * Links the current user to a care relationship using a provided care code.
+   * Caregiver enters a care code.  The first caregiver becomes primary and
+   * the circle opens; later caregivers wait for approval.
    */
   const linkCareCode = useCallback(async (code: string) => {
     if (!user) throw new Error('Not logged in')
-    const res = await fetch('/api/care-relationships/link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ caregiver_id: user.id, care_code: code }),
-    })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || 'Failed to link')
-
-    const updatedUser: SahayUser = {
-      ...user,
-      care_relationship_id: String(data.relationship.id),
+    const res = await api.careRelationships.link(code)
+    if (res.status === 'active') {
+      localStorage.setItem(activeCircleKey(user.id), res.relationship_id)
+      setData((prev) => ({ ...defaultAppData, userRole: prev.userRole, caregiver: prev.caregiver }))
+      setUser((current) => current ? { ...current, care_relationship_id: res.relationship_id } : current)
     }
-    setUser(updatedUser)
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser))
-
-    if (data.care_receiver) {
-      setData((prev) => ({
-        ...prev,
-        careReceiver: { name: data.care_receiver.name, preferVoiceConfirm: false },
-      }))
-    }
-  }, [user])
+    await loadProfile()
+    return { status: res.status, receiverName: res.care_receiver?.name || 'them' }
+  }, [user, loadProfile])
 
   /**
    * Effect that loads all necessary data from the API when a user is linked to a relationship.
@@ -459,28 +528,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     async function loadData() {
       try {
         let currentCrId = user?.care_relationship_id
-
-        // Always check /api/care-relationships/me to get the latest authoritative relationship ID
-        try {
-          const meRes = await fetch(`/api/care-relationships/me?user_id=${encodeURIComponent(userId)}`)
-          if (meRes.ok) {
-            const mePayload = await meRes.json()
-            if (mePayload?.relationship?.id) {
-              const freshCrId = String(mePayload.relationship.id)
-              if (freshCrId !== currentCrId) {
-                currentCrId = freshCrId
-                const updatedUser: SahayUser = {
-                  ...user!,
-                  care_relationship_id: freshCrId,
-                }
-                setUser(updatedUser)
-                localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser))
-              }
-            }
-          }
-        } catch {
-          // best-effort
-        }
 
         if (!currentCrId) {
           setIsDataLoading(false)
@@ -515,27 +562,18 @@ export function SahayProvider({ children }: { children: ReactNode }) {
 
         let otherPartyName: string | undefined
         let otherPartyCareCode: string | undefined
+        let receiverId: string | undefined
         if (relRes.status === 'fulfilled') {
-          const rel = relRes.value.relationship
+          const relPayload = relRes.value
+          const rel = relPayload.relationship
           if (rel) {
             setCaregiverId(rel.caregiver_id)
-            const otherId = user!.role === 'caregiver'
-              ? rel.care_receiver_id
-              : rel.caregiver_id
-            if (otherId) {
-              try {
-                const otherRes = await fetch(
-                  `/api/care-relationships/me?user_id=${encodeURIComponent(otherId)}`
-                )
-                if (otherRes.ok) {
-                  const otherPayload = await otherRes.json()
-                  otherPartyName = otherPayload?.user?.name
-                  otherPartyCareCode = otherPayload?.user?.care_code
-                }
-              } catch {
-                // best-effort
-              }
-            }
+            receiverId = String(rel.care_receiver_id)
+            // Caregivers see the receiver's name; receivers see their primary caregiver's.
+            otherPartyName = user!.role === 'caregiver'
+              ? relPayload.care_receiver?.name
+              : relPayload.primary_caregiver?.name
+            otherPartyCareCode = relPayload.care_receiver?.care_code || undefined
           }
         }
 
@@ -560,7 +598,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         let allLogs: any[] = []
         try {
           // Fetch all medication logs for this care relationship
-          const logsRes = await fetch(
+          const logsRes = await authFetch(
             `/api/medication-logs?care_relationship_id=${currentCrId}`
           )
           if (logsRes.ok) {
@@ -776,10 +814,15 @@ export function SahayProvider({ children }: { children: ReactNode }) {
             messages: msgsRes.status === 'fulfilled'
               ? (msgsRes.value?.messages || (Array.isArray(msgsRes.value) ? msgsRes.value : [])).map((m: any) => ({
                 id: String(m.id),
-                from: m.from_user_id === userId ? (user!.role === 'caregiver' ? 'caregiver' : 'careReceiver') : (user!.role === 'caregiver' ? 'careReceiver' : 'caregiver') as any,
+                // Sender side comes from who sent it, so with several
+                // caregivers another caregiver's message is still "caregiver".
+                from: (m.from_user_id === userId
+                  ? (user!.role === 'caregiver' ? 'caregiver' : 'careReceiver')
+                  : (String(m.from_user_id) === receiverId ? 'careReceiver' : 'caregiver')) as any,
+                senderName: m.from_user_id === userId ? undefined : (m.from_name || undefined),
                 text: m.text,
                 timestamp: m.created_at,
-                isRead: !!m.read_at,
+                isRead: !!m.is_read,
                 isQuickMessage: false,
               })).reverse()
               : prev.messages,
@@ -1083,7 +1126,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     const userId = getUserId()
     if (taken) {
       safeApiCall(async () => {
-        const res = await api.medications.take(id, userId)
+        const res = await api.medications.take(id)
         broadcastCareSync('intake_change', { id, taken: true })
         return res
       })
@@ -1091,8 +1134,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       if (caregiverId) {
         const medName = med?.name || 'Medicine'
         const careReceiverName = data.careReceiver?.name || 'Care Receiver'
-        safeApiCall(() => api.notifications.create({
-          user_id: caregiverId,
+        safeApiCall(() => api.notifications.notifyCaregivers({
+          care_relationship_id: crIdRef.current,
           type: 'medication_taken',
           title: 'Medication Taken',
           body: `${careReceiverName} took ${medName}`
@@ -1101,8 +1144,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
 
         // If stock is low (<= 3 days left), notify caregiver for refill planning
         if (med?.refillDaysLeft !== undefined && med.refillDaysLeft <= 3) {
-          safeApiCall(() => api.notifications.create({
-            user_id: caregiverId,
+          safeApiCall(() => api.notifications.notifyCaregivers({
+            care_relationship_id: crIdRef.current,
             type: 'refill_warning',
             title: '⚠️ Refill Needed Soon',
             body: `${medName} has only ${med.refillDaysLeft} days of supply left for ${careReceiverName}.`
@@ -1111,7 +1154,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       }
     } else {
       safeApiCall(async () => {
-        const res = await api.medications.skip(id, userId)
+        const res = await api.medications.skip(id)
         broadcastCareSync('intake_change', { id, taken: false })
         return res
       })
@@ -1186,7 +1229,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
             care_relationship_id: crId,
             text,
             linked_type: linkedTo?.type || 'day',
-            created_by: userId,
             linked_medication_id: linkedTo?.id,
           })
           if (res?.note?.id) {
@@ -1279,7 +1321,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         safeApiCall(() =>
           api.day.close({
             care_relationship_id: crId,
-            closed_by: userId,
             all_taken: takenCount === prev.medications.length,
             total_meds: prev.medications.length,
             taken_count: takenCount,
@@ -1441,7 +1482,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       safeApiCall(async () => {
         const res = await api.wellness.log({
           care_relationship_id: crId,
-          user_id: userId,
           level: normalizedLevel === 'notGreat' ? 'not_great' : normalizedLevel,
           note,
         })
@@ -1551,7 +1591,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         safeApiCall(async () => {
           const res = await api.messages.send({
             care_relationship_id: crId,
-            from_user_id: userId,
             text,
           })
           if (res?.data?.id) {
@@ -1586,8 +1625,9 @@ export function SahayProvider({ children }: { children: ReactNode }) {
    */
   const getUnreadCount = useCallback(() => {
     const myRole = data.userRole
+    // senderName is only set on messages someone else sent (e.g. another caregiver).
     return (data.messages || []).filter(
-      (m) => !m.isRead && m.from !== myRole
+      (m) => !m.isRead && (m.from !== myRole || !!m.senderName)
     ).length
   }, [data.messages, data.userRole])
 
@@ -1748,8 +1788,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     })
 
     if (caregiverId) {
-      safeApiCall(() => api.notifications.create({
-        user_id: caregiverId,
+      safeApiCall(() => api.notifications.notifyCaregivers({
+        care_relationship_id: crIdRef.current,
         type: 'safety_alert',
         title: 'Emergency Alert',
         body: `Safety check escalated! ${data.careReceiver?.name || 'Care Receiver'} needs attention.`
@@ -1780,8 +1820,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     })
 
     if (caregiverId) {
-      safeApiCall(() => api.notifications.create({
-        user_id: caregiverId,
+      safeApiCall(() => api.notifications.notifyCaregivers({
+        care_relationship_id: crIdRef.current,
         type: 'wellness_reminder',
         title: 'Check-in Complete',
         body: `${data.careReceiver?.name || 'Care Receiver'} checked in as fine.`
@@ -1815,8 +1855,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           care_relationship_id: crId,
           type: 'help_requested',
           note: eventNote,
-          actor_type: 'care_receiver',
-          actor_id: user?.id,
         })
         if (res?.event?.id) {
           setData((prev) => ({
@@ -1831,8 +1869,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     }
 
     if (caregiverId) {
-      safeApiCall(() => api.notifications.create({
-        user_id: caregiverId,
+      safeApiCall(() => api.notifications.notifyCaregivers({
+        care_relationship_id: crIdRef.current,
         type: 'safety_alert',
         title: 'Help Requested',
         body: `${data.careReceiver?.name || 'Care Receiver'} requested help.`
@@ -1898,8 +1936,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       if (caregiverId) {
         const careReceiverName = data.careReceiver?.name || 'Care Receiver'
         safeApiCall(() =>
-          api.notifications.create({
-            user_id: caregiverId,
+          api.notifications.notifyCaregivers({
+            care_relationship_id: crIdRef.current,
             type: 'safety_alert',
             title: '⚠️ Missed Dose Alert',
             body: `${careReceiverName} has not confirmed ${med.name} (${med.dosage}). Scheduled ${delayMinutes}m ago.`,
@@ -1942,7 +1980,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       safeApiCall(() =>
         api.handover.start({
           care_relationship_id: crId,
-          from_caregiver_id: userId,
           to_person_name: targetName,
           end_date: endDate,
         })
@@ -2250,7 +2287,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     try {
       const [medsRes, logsRes, timelineRes, wellnessRes, handoverRes] = await Promise.allSettled([
         api.medications.list(crId),
-        fetch(`/api/medication-logs?care_relationship_id=${crId}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
+        authFetch(`/api/medication-logs?care_relationship_id=${crId}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
         api.timeline.list(crId),
         api.wellness.list(crId),
         api.handover.current(crId),
@@ -2683,9 +2720,15 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     isLoading,
     isDataLoading,
     user,
-    login,
+    signIn,
+    signUp,
     logout,
     linkCareCode,
+    refreshProfile: refreshUserFromDb,
+    circles: (user?.circles || []).filter((c) => c.status === 'active'),
+    pendingCircles: (user?.circles || []).filter((c) => c.status === 'pending'),
+    switchCircle,
+    canManage: user?.access === 'primary',
     setUserRole,
     setCaregiver,
     setCareReceiver,
