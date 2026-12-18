@@ -44,6 +44,7 @@ export function EmergencyContacts({ onClose }: EmergencyContactsProps) {
     addEmergencyContact,
     removeEmergencyContact,
     setPrimaryContact,
+    canManage,
   } = useSahay();
 
   // Form state for adding a new contact
@@ -207,14 +208,16 @@ export function EmergencyContacts({ onClose }: EmergencyContactsProps) {
                       >
                         <Phone className="w-4 h-4 text-sahay-sage" />
                       </a>
-                      <button
-                        onClick={() => removeEmergencyContact(contact.id)}
-                        className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center
-                                 touch-manipulation hover:bg-destructive/20 focus:outline-none focus:ring-2 focus:ring-ring"
-                        aria-label="Remove contact"
-                      >
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </button>
+                      {canManage && (
+                        <button
+                          onClick={() => removeEmergencyContact(contact.id)}
+                          className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center
+                                   touch-manipulation hover:bg-destructive/20 focus:outline-none focus:ring-2 focus:ring-ring"
+                          aria-label="Remove contact"
+                        >
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -292,15 +295,17 @@ export function EmergencyContacts({ onClose }: EmergencyContactsProps) {
             </div>
           </div>
         ) : (
-          <button
-            onClick={() => setShowAddForm(true)}
-            className="w-full py-4 bg-secondary text-foreground font-medium rounded-xl
-                     flex items-center justify-center gap-2 touch-manipulation
-                     hover:bg-secondary/80 focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <Plus className="w-5 h-5" />
-            Add emergency contact
-          </button>
+          canManage && (
+            <button
+              onClick={() => setShowAddForm(true)}
+              className="w-full py-4 bg-secondary text-foreground font-medium rounded-xl
+                       flex items-center justify-center gap-2 touch-manipulation
+                       hover:bg-secondary/80 focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <Plus className="w-5 h-5" />
+              Add emergency contact
+            </button>
+          )
         )}
       </div>
     </main>
