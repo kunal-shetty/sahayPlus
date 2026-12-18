@@ -1,102 +1,78 @@
 /**
  * @file route.ts
- * @description API routes for managing messages between care parties.
- * Provides endpoints to retrieve message history and send new messages.
+ * @description Messages inside a care circle.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { clampInt, errorResponse, HttpError, requireCircle } from "@/lib/server-auth";
 
-/**
- * GET /api/messages
- * Retrieves a paginated list of messages for a specific care relationship.
- *
- * @param {NextRequest} req - The incoming request.
- * @param {string} req.query.care_relationship_id - Required. The ID of the relationship.
- * @param {string} [req.query.limit="50"] - Maximum number of messages to return.
- * @param {string} [req.query.offset="0"] - The starting offset for pagination.
- * @returns {Promise<NextResponse>} JSON response containing messages and pagination metadata.
- */
+/** GET /api/messages?care_relationship_id=…&limit=…&offset=… */
 export async function GET(req: NextRequest) {
     try {
         const { searchParams } = new URL(req.url);
-        const careRelationshipId = searchParams.get("care_relationship_id");
-        const limit = parseInt(searchParams.get("limit") || "50");
-        const offset = parseInt(searchParams.get("offset") || "0");
-
-        if (!careRelationshipId) {
-            return NextResponse.json(
-                { error: "Missing required query param: care_relationship_id" },
-                { status: 400 },
-            );
-        }
+        const crId = searchParams.get("care_relationship_id");
+        const limit = clampInt(searchParams.get("limit"), 50, 1, 200);
+        const offset = clampInt(searchParams.get("offset"), 0, 0, 100_000);
+        await requireCircle(req, crId);
 
         const { data, error, count } = await supabase
             .from("messages")
             .select("*", { count: "exact" })
-            .eq("care_relationship_id", careRelationshipId)
+            .eq("care_relationship_id", crId!)
             .order("created_at", { ascending: false })
             .range(offset, offset + limit - 1);
+        if (error) throw error;
 
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
+        // Sender names, so caregivers can tell each other apart.
+        const senderIds = [...new Set((data || []).map((m) => m.from_user_id))];
+        const { data: senders } = senderIds.length
+            ? await supabase.from("users").select("id, name, role").in("id", senderIds)
+            : { data: [] as any[] };
+        const byId = new Map((senders || []).map((s: any) => [s.id, s]));
 
         return NextResponse.json(
-            { messages: data, limit, offset, total: count },
+            {
+                messages: (data || []).map((m) => ({
+                    ...m,
+                    from_name: byId.get(m.from_user_id)?.name ?? null,
+                    from_role: byId.get(m.from_user_id)?.role ?? null,
+                })),
+                limit,
+                offset,
+                total: count,
+            },
             { status: 200 },
         );
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to fetch messages" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to fetch messages");
     }
 }
 
-/**
- * POST /api/messages
- * Sends a new message within a care relationship.
- *
- * @param {NextRequest} req - The incoming request containing `care_relationship_id`, `from_user_id`, and `text` in the body.
- * @returns {Promise<NextResponse>} JSON response confirming the message was sent.
- */
+/** POST /api/messages — sent as the signed-in user. */
 export async function POST(req: NextRequest) {
     try {
-        const body = await req.json();
-        const { care_relationship_id, from_user_id, text } = body;
+        const body = await req.json().catch(() => ({}));
+        const { care_relationship_id, text } = body;
+        const { user } = await requireCircle(req, care_relationship_id);
 
-        if (!care_relationship_id || !from_user_id || !text) {
-            return NextResponse.json(
-                {
-                    error: "Missing required fields: care_relationship_id, from_user_id, text",
-                },
-                { status: 400 },
-            );
+        if (typeof text !== "string" || !text.trim()) {
+            throw new HttpError(400, "Message text is required");
         }
 
         const { data, error } = await supabase
             .from("messages")
             .insert({
                 care_relationship_id,
-                from_user_id,
-                text,
+                from_user_id: user.id,
+                text: text.trim().slice(0, 2000),
             })
             .select()
             .single();
+        if (error) throw error;
 
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
-
-        return NextResponse.json(
-            { message: "Message sent", data },
-            { status: 201 },
-        );
+        return NextResponse.json({ message: "Message sent", data }, { status: 201 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to send message" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to send message");
     }
 }
