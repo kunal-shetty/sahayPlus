@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { authFetch } from "@/lib/auth-fetch";
 
 interface UseVoiceRecognitionOptions {
   onTranscript?: (transcript: string, isFinal: boolean) => void;
@@ -56,7 +57,7 @@ export function useVoiceRecognition(options?: UseVoiceRecognitionOptions) {
         const formData = new FormData();
         formData.append("file", audioBlob, "speech.webm");
 
-        const res = await fetch("/api/voice/transcribe", {
+        const res = await authFetch("/api/voice/transcribe", {
           method: "POST",
           body: formData,
         });
