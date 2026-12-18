@@ -5,6 +5,8 @@
  * organizing requests by feature area (Auth, Medications, Timeline, etc.).
  */
 
+import { authFetch } from "./auth-fetch";
+
 const BASE = "/api";
 
 /**
@@ -21,11 +23,12 @@ async function request<T>(
     endpoint: string,
     options?: RequestInit
 ): Promise<T> {
-    const res = await fetch(`${BASE}${endpoint}`, {
-        headers: { "Content-Type": "application/json" },
-        ...options,
-    });
-    const json = await res.json();
+    const headers = new Headers(options?.headers);
+    if (options?.body && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+    }
+    const res = await authFetch(`${BASE}${endpoint}`, { ...options, headers });
+    const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || "API request failed");
     return json;
 }
@@ -35,91 +38,74 @@ async function request<T>(
  * Organized into logical modules for easier discovery and maintenance.
  */
 export const api = {
-    /**
-     * Authentication services for user account management.
-     */
+    /** Authentication. Signing in itself goes straight to Supabase Auth. */
     auth: {
         /**
-         * Registers a new user account.
-         * @param {Object} data - Registration details.
-         * @param {string} data.email - User email address.
-         * @param {string} data.password - User password.
-         * @param {string} data.name - Full name.
-         * @param {string} data.role - User role ('caregiver' or 'receiver').
-         * @param {string} [data.phone] - Optional phone number.
-         * @param {string} [data.nickname] - Optional nickname.
-         * @returns {Promise<{ user: any }>} The created user object.
+         * Creates an account (email + password).  Sign in afterwards with
+         * supabase.auth.signInWithPassword from lib/supabase-client.
          */
-        register: (data: { email: string; password: string; name: string; role: string; phone?: string; nickname?: string }) =>
+        register: (data: { email: string; password: string; name: string; role: "caregiver" | "care_receiver" }) =>
             request<{ user: any }>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
 
-        /**
-         * Authenticates a user and establishes a session.
-         * @param {Object} data - Login credentials.
-         * @param {string} data.email - User email address.
-         * @param {string} data.password - User password.
-         * @returns {Promise<{ session: any; user: any }>} The session and user object.
-         */
-        login: (data: { email: string; password: string }) =>
-            request<{ session: any; user: any }>("/auth/login", { method: "POST", body: JSON.stringify(data) }),
-
-        /**
-         * Terminates the current user session.
-         * @returns {Promise<{ message: string }>} Confirmation message.
-         */
-        logout: () =>
-            request<{ message: string }>("/auth/logout", { method: "POST" }),
-
-        /**
-         * Retrieves the profile of the currently authenticated user.
-         * @param {string} [token] - Optional bearer token for authentication.
-         * @returns {Promise<{ user: any }>} The user profile object.
-         */
-        me: (token?: string) =>
-            request<{ user: any }>("/auth/me", {
-                headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-            }),
+        /** The signed-in user's profile and every care circle they belong to. */
+        me: () => request<{ user: any; circles: CircleSummary[] }>("/auth/me"),
     },
 
-    /**
-     * Care Relationship services for managing links between caregivers and receivers.
-     */
+    /** Care codes (care receivers). */
+    careCode: {
+        /** Replace the care code with a new one; the old one stops working. */
+        regenerate: () =>
+            request<{ care_code: string }>("/care-code/regenerate", { method: "POST" }),
+    },
+
+    /** Care circles and their care teams. */
     careRelationships: {
-        /**
-         * Lists all care relationships, optionally filtered by user ID.
-         * @param {string} [userId] - The ID of the user whose relationships to list.
-         * @returns {Promise<{ relationships: any[] }>} List of relationships.
-         */
-        list: (userId?: string) =>
-            request<{ relationships: any[] }>(`/care-relationships${userId ? `?user_id=${userId}` : ""}`),
+        /** Every circle the signed-in user belongs to. */
+        list: () => request<{ circles: CircleSummary[] }>("/care-relationships"),
 
-        /**
-         * Retrieves a specific care relationship by its ID.
-         * @param {string} id - The unique ID of the relationship.
-         * @returns {Promise<{ relationship: any }>} The relationship details.
-         */
+        /** One circle, with the receiver, primary caregiver and your access level. */
         get: (id: string) =>
-            request<{ relationship: any }>(`/care-relationships/${id}`),
+            request<{
+                relationship: any;
+                access: "receiver" | "primary" | "member";
+                care_receiver: { id: string; name: string; nickname: string | null; care_code: string | null } | null;
+                primary_caregiver: { id: string; name: string } | null;
+            }>(`/care-relationships/${id}`),
 
-        /**
-         * Creates a new care relationship link.
-         * @param {Object} data - Relationship data.
-         * @param {string} data.caregiver_id - ID of the caregiver.
-         * @param {string} data.care_receiver_id - ID of the care receiver.
-         * @param {string} [data.alt_caregiver_id] - Optional alternative caregiver ID.
-         * @returns {Promise<{ relationship: any }>} The created relationship.
-         */
-        create: (data: { caregiver_id: string; care_receiver_id: string; alt_caregiver_id?: string }) =>
-            request<{ relationship: any }>("/care-relationships", { method: "POST", body: JSON.stringify(data) }),
-
-        /**
-         * Updates an existing care relationship.
-         * @param {string} id - The ID of the relationship to update.
-         * @param {Record<string, any>} data - The fields to update.
-         * @returns {Promise<{ relationship: any }>} The updated relationship.
-         */
-        update: (id: string, data: Record<string, any>) =>
+        update: (id: string, data: { caregiver_status?: string; away_until?: string | null; independent_times?: string[] }) =>
             request<{ relationship: any }>(`/care-relationships/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+
+        /** Caregiver enters a care code. Returns status "active" or "pending". */
+        link: (careCode: string) =>
+            request<{
+                status: "active" | "pending";
+                access: "primary" | "member";
+                relationship_id: string;
+                care_receiver: { id: string; name: string };
+                message?: string;
+            }>("/care-relationships/link", { method: "POST", body: JSON.stringify({ care_code: careCode }) }),
+
+        /** The care team of a circle. */
+        members: (id: string) =>
+            request<{ members: CareTeamMember[] }>(`/care-relationships/${id}/members`),
+
+        /** Primary only: approve a pending caregiver. */
+        approveMember: (id: string, userId: string) =>
+            request<{ message: string }>(`/care-relationships/${id}/members/${userId}`, {
+                method: "PATCH",
+                body: JSON.stringify({ action: "approve" }),
+            }),
+
+        /** Primary only: hand the primary role to another active caregiver. */
+        makePrimary: (id: string, userId: string) =>
+            request<{ message: string }>(`/care-relationships/${id}/members/${userId}`, {
+                method: "PATCH",
+                body: JSON.stringify({ action: "make_primary" }),
+            }),
+
+        /** Remove a caregiver (primary), decline a request (primary), or leave (yourself). */
+        removeMember: (id: string, userId: string) =>
+            request<{ message: string }>(`/care-relationships/${id}/members/${userId}`, { method: "DELETE" }),
     },
 
     /**
@@ -185,8 +171,8 @@ export const api = {
          * @param {string} [markedBy] - User ID of the person marking it as taken.
          * @returns {Promise<{ log: any }>} The medication log entry.
          */
-        take: (id: string, markedBy?: string) =>
-            request<{ log: any }>(`/medications/${id}/take`, { method: "POST", body: JSON.stringify({ marked_by: markedBy }) }),
+        take: (id: string) =>
+            request<{ log: any }>(`/medications/${id}/take`, { method: "POST", body: JSON.stringify({}) }),
 
         /**
          * Marks a medication as skipped.
@@ -195,8 +181,8 @@ export const api = {
          * @param {string} [note] - Reason for skipping.
          * @returns {Promise<{ log: any }>} The medication log entry.
          */
-        skip: (id: string, markedBy?: string, note?: string) =>
-            request<{ log: any }>(`/medications/${id}/skip`, { method: "POST", body: JSON.stringify({ marked_by: markedBy, note }) }),
+        skip: (id: string, note?: string) =>
+            request<{ log: any }>(`/medications/${id}/skip`, { method: "POST", body: JSON.stringify({ note }) }),
     },
 
     /**
@@ -220,8 +206,6 @@ export const api = {
             care_relationship_id: string;
             type: string;
             note?: string;
-            actor_type?: string;
-            actor_id?: string;
             medication_id?: string;
         }) =>
             request<{ event: any }>("/timeline", { method: "POST", body: JSON.stringify(data) }),
@@ -261,7 +245,7 @@ export const api = {
          */
         create: (data: {
             care_relationship_id: string; text: string; linked_type: string;
-            created_by: string; linked_medication_id?: string; linked_date?: string;
+            linked_medication_id?: string; linked_date?: string;
         }) =>
             request<{ note: any }>("/notes", { method: "POST", body: JSON.stringify(data) }),
 
@@ -295,7 +279,7 @@ export const api = {
          * @param {string} [data.note] - Optional descriptive note.
          * @returns {Promise<{ entry: any }>} The created entry.
          */
-        log: (data: { care_relationship_id: string; user_id: string; level: string; note?: string }) =>
+        log: (data: { care_relationship_id: string; level: string; note?: string }) =>
             request<{ entry: any }>("/wellness", { method: "POST", body: JSON.stringify(data) }),
     },
 
@@ -314,7 +298,7 @@ export const api = {
          * @returns {Promise<{ closure: any }>} The closure record.
          */
         close: (data: {
-            care_relationship_id: string; closed_by: string;
+            care_relationship_id: string;
             all_taken?: boolean; total_meds?: number; taken_count?: number;
         }) =>
             request<{ closure: any }>("/day/close", { method: "POST", body: JSON.stringify(data) }),
@@ -350,7 +334,7 @@ export const api = {
          * @param {string} data.text - Message content.
          * @returns {Promise<{ data: any }>} The sent message.
          */
-        send: (data: { care_relationship_id: string; from_user_id: string; text: string }) =>
+        send: (data: { care_relationship_id: string; text: string }) =>
             request<{ data: any }>("/messages", { method: "POST", body: JSON.stringify(data) }),
 
         /**
@@ -432,7 +416,7 @@ export const api = {
          * @returns {Promise<{ handover: any }>} The created handover.
          */
         start: (data: {
-            care_relationship_id: string; from_caregiver_id: string; to_person_name: string;
+            care_relationship_id: string; to_person_name: string;
             start_date?: string; end_date?: string;
         }) =>
             request<{ handover: any }>("/handover/start", { method: "POST", body: JSON.stringify(data) }),
@@ -454,30 +438,33 @@ export const api = {
             request<{ handover: any | null }>(`/handover/current?care_relationship_id=${careRelationshipId}`),
     },
 
-    /**
-     * Notification services for system alerts.
-     */
+    /** In-app notifications. */
     notifications: {
-        /**
-         * Lists notifications for a specific user.
-         * @param {string} userId - The user ID.
-         * @param {number} [limit=50] - Pagination limit.
-         * @param {number} [offset=0] - Pagination offset.
-         * @returns {Promise<{ notifications: any[]; total: number }>} Paginated notifications.
-         */
-        list: (userId: string, limit = 50, offset = 0) =>
-            request<{ notifications: any[]; total: number }>(`/notifications?user_id=${userId}&limit=${limit}&offset=${offset}`),
+        /** The signed-in user's own notifications. */
+        list: (limit = 50, offset = 0) =>
+            request<{ notifications: any[]; total: number }>(`/notifications?limit=${limit}&offset=${offset}`),
 
-        /**
-         * Creates a new notification for a user.
-         * @param {Object} data - Notification details.
-         * @param {string} data.user_id - Recipient user ID.
-         * @param {string} data.type - Notification type.
-         * @param {string} data.title - Notification title.
-         * @param {string} data.body - Notification message body.
-         * @returns {Promise<{ notification: any }>} The created notification.
-         */
-        create: (data: { user_id: string; type: string; title: string; body: string }) =>
-            request<{ notification: any }>("/notifications", { method: "POST", body: JSON.stringify(data) }),
+        /** Notify every other caregiver in the circle. */
+        notifyCaregivers: (data: { care_relationship_id: string; type: string; title: string; body: string }) =>
+            request<{ notifications: any[] }>("/notifications", { method: "POST", body: JSON.stringify(data) }),
     },
 };
+
+/** One care circle as returned by /api/auth/me and /api/care-relationships. */
+export interface CircleSummary {
+    id: string;
+    access: "receiver" | "primary" | "member";
+    status: "active" | "pending";
+    care_receiver: { id: string; name: string; nickname: string | null };
+    primary_caregiver_id: string;
+}
+
+/** One person in a circle's care team. */
+export interface CareTeamMember {
+    user_id: string;
+    name: string;
+    email?: string;
+    member_role: "primary" | "member";
+    status: "active" | "pending";
+    joined_at: string;
+}
