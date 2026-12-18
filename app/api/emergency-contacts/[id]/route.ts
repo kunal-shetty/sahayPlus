@@ -1,31 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { errorResponse, requireRowInCircle } from "@/lib/server-auth";
 
-// DELETE /api/emergency-contacts/:id — Remove an emergency contact
+// DELETE /api/emergency-contacts/:id — primary caregiver only
 export async function DELETE(
     req: NextRequest,
     { params }: { params: Promise<{ id: string }> },
 ) {
     try {
         const { id } = await params;
+        await requireRowInCircle(req, "emergency_contacts", id, { manage: true });
 
-        const { error } = await supabase
-            .from("emergency_contacts")
-            .delete()
-            .eq("id", id);
+        const { error } = await supabase.from("emergency_contacts").delete().eq("id", id);
+        if (error) throw error;
 
-        if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 });
-        }
-
-        return NextResponse.json(
-            { message: "Emergency contact removed", id },
-            { status: 200 },
-        );
+        return NextResponse.json({ message: "Emergency contact removed", id }, { status: 200 });
     } catch (error) {
-        return NextResponse.json(
-            { error: "Failed to remove emergency contact" },
-            { status: 500 },
-        );
+        return errorResponse(error, "Failed to remove emergency contact");
     }
 }
