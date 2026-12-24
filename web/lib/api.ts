@@ -347,27 +347,6 @@ export const api = {
     },
 
     /**
-     * Safety Check services for triggering and dismissing safety alerts.
-     */
-    safetyCheck: {
-        /**
-         * Triggers a safety check request for a care relationship.
-         * @param {string} careRelationshipId - The relationship ID.
-         * @returns {Promise<{ safetyCheck: any }>} The created safety check.
-         */
-        trigger: (careRelationshipId: string) =>
-            request<{ safetyCheck: any }>("/safety-check/trigger", { method: "POST", body: JSON.stringify({ care_relationship_id: careRelationshipId }) }),
-
-        /**
-         * Dismisses an active safety check.
-         * @param {string} safetyCheckId - The safety check ID.
-         * @returns {Promise<{ safetyCheck: any }>} The updated safety check.
-         */
-        dismiss: (safetyCheckId: string) =>
-            request<{ safetyCheck: any }>("/safety-check/dismiss", { method: "POST", body: JSON.stringify({ safety_check_id: safetyCheckId }) }),
-    },
-
-    /**
      * Emergency Contact services.
      */
     emergencyContacts: {
@@ -443,10 +422,6 @@ export const api = {
         /** The signed-in user's own notifications. */
         list: (limit = 50, offset = 0) =>
             request<{ notifications: any[]; total: number }>(`/notifications?limit=${limit}&offset=${offset}`),
-
-        /** Notify every other caregiver in the circle. */
-        notifyCaregivers: (data: { care_relationship_id: string; type: string; title: string; body: string }) =>
-            request<{ notifications: any[] }>("/notifications", { method: "POST", body: JSON.stringify(data) }),
     },
 };
 
