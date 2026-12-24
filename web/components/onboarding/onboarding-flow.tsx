@@ -9,10 +9,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "@/components/ui/button";
-import { OnboardingWelcome } from "./onboarding-welcome";
-import { OnboardingFeatures } from "./onboarding-features";
-import { OnboardingGoals } from "./onboarding-goals";
-import { OnboardingReady } from "./onboarding-ready";
 
 /**
  * Props for the OnboardingFlow component.
@@ -23,15 +19,31 @@ interface OnboardingFlowProps {
     onComplete: () => void;
 }
 
-/**
- * Configuration for the onboarding steps.
- * Each step defines a unique ID and the React component to render.
- */
+/** Each step is a picture and a few words; the last one says what to do first. */
 const STEPS = [
-    { id: "welcome", component: OnboardingWelcome },
-    { id: "features", component: OnboardingFeatures },
-    { id: "goals", component: OnboardingGoals },
-    { id: "ready", component: OnboardingReady },
+    {
+        art: "/art/home.svg",
+        title: "Welcome to Sahay+",
+        text: "One calm place for a family to look after someone they love, however far away.",
+    },
+    {
+        art: "/art/medicine.svg",
+        title: "Never miss a medicine",
+        text: "Their phone rings on time, even offline. When a dose is late, you hear about it.",
+    },
+    {
+        art: "/art/help.svg",
+        title: "Help is one tap away",
+        text: "They press SOS and every caregiver is told at once, with ten seconds to cancel a mistake.",
+    },
+    {
+        title: "Three steps to start",
+        list: [
+            "Create your account here, and theirs in the Android app",
+            "Enter the 6-character care code from their phone",
+            "Add their medicines and times",
+        ],
+    },
 ];
 
 /**
@@ -68,7 +80,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         }
     };
 
-    const CurrentStepComponent = STEPS[currentStep].component;
+    const step = STEPS[currentStep];
 
     /**
      * Animation variants for the step transitions.
@@ -90,7 +102,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
     };
 
     return (
-        <div className="fixed inset-0 z-40 flex flex-col bg-background safe-top safe-bottom">
+        <div className="fixed inset-0 z-40 flex flex-col corners safe-top safe-bottom">
             {/* Skip button */}
             <div className="flex justify-end p-4">
                 <Button
@@ -115,7 +127,28 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                         className="h-full"
                     >
-                        <CurrentStepComponent />
+                        <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center text-center">
+                            {step.art && <img src={step.art} alt="" className="art-float mb-6 h-64 w-64 sm:h-80 sm:w-80" />}
+                            <h1 className="text-3xl font-extrabold sm:text-4xl">{step.title}</h1>
+                            {step.text && <p className="mt-3 text-lg text-muted-foreground">{step.text}</p>}
+                            {step.list && (
+                                <ol className="mt-8 w-full space-y-3 text-left">
+                                    {step.list.map((line, i) => (
+                                        <li
+                                            key={line}
+                                            className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4 text-lg font-medium"
+                                        >
+                                            <span
+                                                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-xl font-extrabold ${["bg-mint", "bg-lilac", "bg-sky"][i]}`}
+                                            >
+                                                {i + 1}
+                                            </span>
+                                            {line}
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </div>
                     </motion.div>
                 </AnimatePresence>
             </div>
@@ -131,8 +164,8 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                     {STEPS.map((_, index) => (
                         <div
                             key={index}
-                            className={`h-2 w-2 rounded-full ${
-                                index === currentStep ? "bg-primary" : "bg-muted-foreground/40"
+                            className={`h-2.5 rounded-full transition-all duration-300 ${
+                                index === currentStep ? "w-8 bg-primary" : "w-2.5 bg-primary/25"
                             }`}
                         />
                     ))}
@@ -145,12 +178,12 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                             variant="outline"
                             size="lg"
                             onClick={goPrev}
-                            className="h-14 flex-1 rounded-xl text-lg"
+                            className="h-14 flex-1 rounded-full text-lg"
                         >
                             Back
                         </Button>
                     )}
-                    <Button size="lg" onClick={goNext} className="h-14 flex-1 rounded-xl text-lg">
+                    <Button size="lg" onClick={goNext} className="h-14 flex-1 rounded-full text-lg">
                         {currentStep === STEPS.length - 1 ? "Get started" : "Continue"}
                     </Button>
                 </div>
