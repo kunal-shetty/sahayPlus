@@ -20,10 +20,10 @@ test.describe('Phase 2: Caregiver Daily Operations Flow', () => {
     await page.waitForLoadState('networkidle');
 
     // Dashboard header displayed
-    await expect(page.locator('h1')).toContainText('Health Dashboard');
+    await expect(page.locator('h1')).toContainText('Ramesh Patel');
 
-    // Streak and adherence analytics visible
-    await expect(page.getByText(/Current Streak/i)).toBeVisible();
+    // Routine summary visible
+    await expect(page.getByRole('heading', { name: 'Routine' })).toBeVisible();
 
     // "Add medication" action button is visible
     await expect(page.getByRole('button', { name: /Add medication/i })).toBeVisible();
@@ -110,8 +110,8 @@ test.describe('Phase 2: Caregiver Daily Operations Flow', () => {
     // Confirm Care Roles page loads
     await expect(page.getByRole('heading', { name: 'Care Roles' })).toBeVisible();
 
-    // Click "Initiate Temporary Handover"
-    const initiateBtn = page.getByRole('button', { name: /Initiate Temporary Handover/i });
+    // Click "Start a handover"
+    const initiateBtn = page.getByRole('button', { name: /Start a handover/i });
     await expect(initiateBtn).toBeVisible();
     await initiateBtn.click();
 
@@ -125,8 +125,8 @@ test.describe('Phase 2: Caregiver Daily Operations Flow', () => {
     await confirmBtn.click();
 
     // Verify active handover state
-    await expect(page.getByText(/Transferred to: Sister Priya/i)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/Caregiver Claim \/ Invite Code/i)).toBeVisible();
+    await expect(page.getByText(/Handed to Sister Priya/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Care code', { exact: true })).toBeVisible();
 
     // End handover and restore primary caregiving
     const endHandoverBtn = page.getByRole('button', { name: /Resume Full Care \(End Handover\)/i });
@@ -134,7 +134,7 @@ test.describe('Phase 2: Caregiver Daily Operations Flow', () => {
     await endHandoverBtn.click();
 
     // Verify return to initial state
-    await expect(page.getByRole('button', { name: /Initiate Temporary Handover/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /Start a handover/i })).toBeVisible({ timeout: 10000 });
   });
 
   test('Step 6: should review pharmacist details and medication notes on /caregiver/pharmacist', async ({ page }) => {
@@ -200,7 +200,7 @@ test.describe('Phase 2: Caregiver Daily Operations Flow', () => {
     const modal = page.locator('.fixed');
     await expect(modal.getByRole('button', { name: 'Great', exact: true })).toBeVisible();
     await expect(modal.getByRole('button', { name: 'Okay', exact: true })).toBeVisible();
-    await expect(modal.getByRole('button', { name: 'Not Great', exact: true })).toBeVisible();
+    await expect(modal.getByRole('button', { name: 'Not great', exact: true })).toBeVisible();
 
     // Select Great and save
     await modal.getByRole('button', { name: 'Great', exact: true }).click();
