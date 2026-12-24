@@ -6,6 +6,7 @@
  */
 
 import { useState } from "react";
+import { NotificationSettings } from "@/components/caregiver/notification-settings";
 import { useSahay } from "@/lib/sahay-context";
 import { cn } from "@/lib/utils";
 import { card, field, PageHeader, primaryButton, quietButton } from "@/components/caregiver/ui";
@@ -48,6 +49,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             {medCount} {medCount === 1 ? "medicine" : "medicines"}
           </p>
         </section>
+
+        <NotificationSettings />
 
         <section className={cn(card, "p-6")}>
           <h2 className="text-lg font-semibold">Local pharmacist</h2>
@@ -151,7 +154,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <div>
               <h2 className="font-semibold">Sign out</h2>
               <p className="text-sm text-muted-foreground">
-                To use another account or the care receiver&apos;s view
+                To use another account. This browser stops getting alerts.
               </p>
             </div>
             <button onClick={logout} className={quietButton}>
