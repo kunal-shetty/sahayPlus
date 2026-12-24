@@ -48,9 +48,6 @@ export type ConfidenceLevel = 'stable' | 'adjusting' | 'new'
 /** Subjective wellness levels reported by the care receiver. */
 export type WellnessLevel = 'great' | 'okay' | 'notGreat'
 
-/** The current state of a safety check process. */
-export type SafetyCheckStatus = 'idle' | 'pending_check' | 'escalating'
-
 /** Visual identification colors for medications. */
 export type MedicationColor = 'white' | 'blue' | 'pink' | 'yellow' | 'orange' | 'green' | 'red'
 
@@ -317,15 +314,6 @@ export interface AppData {
   lastChangeNotifiedAt?: string
   /** ISO timestamp of the last successful daily check-in. */
   lastFineCheckIn?: string
-  /** Current state of the safety check system. */
-  safetyCheck: {
-    /** Current status of the safety check. */
-    status: SafetyCheckStatus
-    /** ISO timestamp of the last trigger. */
-    lastTriggered?: string
-    /** Method used to trigger the last check. */
-    triggeredBy?: 'motion' | 'manual'
-  }
 }
 
 /** Local storage key used to persist AppData. */
@@ -348,9 +336,6 @@ export const defaultAppData: AppData = {
   currentStreak: 0,
   longestStreak: 0,
   totalDaysTracked: 0,
-  safetyCheck: {
-    status: 'idle',
-  },
 }
 
 /**
@@ -782,9 +767,6 @@ export const dummyAppData: AppData = {
   currentStreak: 14,
   longestStreak: 21,
   totalDaysTracked: 45,
-  safetyCheck: {
-    status: 'idle',
-  },
 }
 
 /**
