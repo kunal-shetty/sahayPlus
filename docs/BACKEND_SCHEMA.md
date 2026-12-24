@@ -300,6 +300,7 @@ In-app notifications. No push service is connected.
 | `body` | TEXT | Notification body |
 | `created_at` | TIMESTAMP | When created |
 | `sent_at` | TIMESTAMP | When sent |
+| `dedupe_key` | TEXT | Optional; unique per user, so a missed dose is only told once |
 
 **Notification Types:**
 - `medication_reminder`
@@ -310,22 +311,42 @@ In-app notifications. No push service is connected.
 - `check_in_suggestion`
 - `medication_taken`
 
+### 15. `push_devices`
+
+Phones and browsers that get notifications. Only the API can read it.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID | Primary key |
+| `user_id` | UUID | Who is signed in there |
+| `kind` | TEXT | `android` or `web` |
+| `address` | TEXT | Firebase token or web push endpoint; unique |
+| `keys` | JSONB | Web push only |
+| `updated_at` | TIMESTAMP | Last registered |
+
 ---
 
 ## API Endpoints
 
-Paths are under `/api`. Every endpoint except `/auth/register` needs `Authorization: Bearer <Supabase
+Paths are under `/api`. Every endpoint except `/auth/register`, `/auth/session` and `GET /push` needs `Authorization: Bearer <Supabase
 access token>`. The caller is always taken from that token, never from the
 request body, and every endpoint checks the caller belongs to the care
-circle it touches (`web/lib/server-auth.ts`). Signing in happens directly
-against Supabase Auth (`supabase.auth.signInWithPassword`).
+circle it touches (`web/lib/server-auth.ts`). The web app signs in directly
+against Supabase Auth (`supabase.auth.signInWithPassword`); the Android app uses `/auth/session`.
 
 ### Authentication
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/auth/register` | Create account (email, password, name, role); rate-limited |
+| POST | `/auth/session` | Android: `login`, `refresh` and `logout`; rate-limited |
 | GET | `/auth/me` | Current user and all their care circles |
 | POST | `/care-code/regenerate` | Care receiver gets a new care code |
+
+### Android app
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/home` | Today for each care circle, in one answer |
+| POST | `/sync` | What a person did, oldest first: doses, missed doses, check-ins, messages, SOS, safety checks. Safe to repeat |
 
 ### Care Relationships
 | Method | Endpoint | Description |
@@ -347,7 +368,7 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 | PATCH | `/medications/:id` | Update medication |
 | DELETE | `/medications/:id` | Remove medication |
 | POST | `/medications/:id/take` | Mark as taken |
-| POST | `/medications/:id/skip` | Mark as skipped |
+| POST | `/medications/:id/skip` | Mark as skipped; on a dose already taken, makes it due again |
 | GET | `/medication-logs` | Dose logs for a circle, optionally for one date |
 
 ### Timeline & Notes
@@ -378,9 +399,6 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 ### Safety & Contacts
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/safety-check/trigger` | Trigger safety check |
-| POST | `/safety-check/dismiss` | Dismiss safety check |
-| GET | `/safety-checks` | Pending check closest to a trigger time |
 | GET | `/emergency-contacts` | List contacts |
 | POST | `/emergency-contacts` | Add contact |
 | DELETE | `/emergency-contacts/:id` | Remove contact |
@@ -399,12 +417,15 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/notifications` | My notifications |
-| POST | `/notifications` | Notify every other caregiver in a circle |
+| GET | `/push` | Key a browser needs for push, or null |
+| POST | `/push` | Register this phone or browser |
+| DELETE | `/push` | Stop push on one device |
 
 ### Voice
-Both use Groq, need `GROQ_API_KEY`, and are rate-limited.
+All use Groq, need `GROQ_API_KEY`, and are rate-limited.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/voice/transcribe` | Audio to text |
 | POST | `/voice/process` | Works out which medication a transcript refers to |
+| POST | `/voice/intake` | Android: a recording of "I took it" to the medicine it means |
