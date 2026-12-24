@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { refreshPhones } from "@/lib/push";
 import { errorResponse, HttpError, requireRowInCircle } from "@/lib/server-auth";
 
 type Params = { params: Promise<{ id: string }> };
@@ -63,7 +64,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         }
 
         const needsPrimary = Object.keys(updates).some((k) => EDITABLE[k].primaryOnly);
-        await requireRowInCircle(req, "medications", id, {
+        const { user, relationship } = await requireRowInCircle(req, "medications", id, {
             manage: needsPrimary,
             caregiverOnly: true,
         });
@@ -75,6 +76,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
             .select()
             .single();
         if (error) throw error;
+        await refreshPhones(relationship, user.id);
 
         return NextResponse.json(
             { message: "Medication updated", medication: data },
@@ -89,10 +91,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 export async function DELETE(req: NextRequest, { params }: Params) {
     try {
         const { id } = await params;
-        await requireRowInCircle(req, "medications", id, { manage: true });
+        const { user, relationship } = await requireRowInCircle(req, "medications", id, { manage: true });
 
         const { error } = await supabase.from("medications").delete().eq("id", id);
         if (error) throw error;
+        await refreshPhones(relationship, user.id);
 
         return NextResponse.json({ message: "Medication removed", id }, { status: 200 });
     } catch (error) {
