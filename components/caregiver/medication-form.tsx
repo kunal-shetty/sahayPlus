@@ -2,14 +2,7 @@
 
 /**
  * @file medication-form.tsx
- * @description The Medication Form component for Caregivers.
- * This component provides a comprehensive interface for adding new medications
- * or editing existing ones. It includes fields for dosage, time of day,
- * specific timing, notes, and refill awareness.
- *
- * The form is designed with large, accessible inputs and clear actions to
- * minimize cognitive load for caregivers who may be adding medications in
- * stressful or hurried situations.
+ * @description Full-screen form to add a medicine or edit one.
  */
 
 import { useState } from "react";
@@ -22,43 +15,31 @@ import {
   type FoodInstruction,
   timeOfDayLabels,
 } from "@/lib/types";
-import {
-  ArrowLeft,
-  Check,
-  Trash2,
-  Sun,
-  Cloud,
-  Moon,
-  RefreshCw,
-  Camera,
-  Utensils,
-  Coffee,
-  Clock,
-  X,
-} from "lucide-react";
+import { Camera, Check, Cloud, Moon, Sun, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PillIcon } from "@/components/pill-visualizer";
+import { dangerButton, field, PageHeader, primaryButton, quietButton } from "@/components/caregiver/ui";
 import { getLocalMedMeta } from "@/lib/medication-meta";
 
-/**
- * Props for the MedicationForm component.
- *
- * @interface MedicationFormProps
- * @property {Medication | null} [medication] - The medication object to edit. If omitted, the form is in "add" mode.
- * @property {() => void} onClose - Callback function to close the form and return to the previous view.
- */
+const FOOD_OPTIONS: { id: FoodInstruction; label: string }[] = [
+  { id: "before_meal", label: "Before meal" },
+  { id: "with_meal", label: "With meal" },
+  { id: "after_meal", label: "After meal" },
+  { id: "anytime", label: "Any time" },
+];
+
+const choiceClass = (selected: boolean) =>
+  cn(
+    "flex flex-col items-center justify-center gap-2 rounded-lg border px-2 py-3 text-sm font-medium transition-colors",
+    selected ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-secondary",
+  );
+
 interface MedicationFormProps {
+  /** Left out when adding a new medicine. */
   medication?: Medication | null;
   onClose: () => void;
 }
 
-/**
- * MedicationForm component.
- * Provides a full-screen form for managing medications with dosage, schedules,
- * visual pill identification (photo & color tags), food instructions, and refill tracking.
- *
- * @param {MedicationFormProps} props - Component props.
- * @returns {JSX.Element} The medication entry/edit interface.
- */
 export function MedicationForm({ medication, onClose }: MedicationFormProps) {
   const {
     addMedication,
@@ -91,8 +72,9 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
   const [imageUrl, setImageUrl] = useState<string>(
     medication?.imageUrl || localMeta?.imageUrl || "",
   );
-  const [foodInstruction, setFoodInstruction] = useState<FoodInstruction>(
-    medication?.foodInstruction || localMeta?.foodInstruction || "after_meal",
+  const [foodInstruction, setFoodInstruction] = useState<FoodInstruction | undefined>(
+    // Left empty until someone chooses: it is shown to the care receiver and the doctor.
+    medication?.foodInstruction || localMeta?.foodInstruction,
   );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -201,29 +183,20 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
   return (
     <main className="min-h-screen flex flex-col bg-background">
       {/* Header */}
-      <header className="flex items-center gap-4 p-4 border-b border-border">
-        <button
-          onClick={onClose}
-          className="w-12 h-12 rounded-xl bg-secondary flex items-center justify-center
-                   hover:bg-secondary/80 transition-colors touch-manipulation
-                   focus:outline-none focus:ring-2 focus:ring-sahay-sage"
-          aria-label="Go back"
-        >
-          <ArrowLeft className="w-6 h-6 text-foreground" />
-        </button>
-        <h1 className="text-xl font-semibold text-foreground">
-          {isEditing ? "Edit medication" : "Add medication"}
-        </h1>
-      </header>
+      <div className="border-b border-border px-6 py-4">
+        <div className="mx-auto max-w-lg">
+          <PageHeader title={isEditing ? "Edit medication" : "Add medication"} onBack={onClose} />
+        </div>
+      </div>
 
       {/* Form content */}
-      <div className="flex-1 p-6 overflow-y-auto">
-        <div className="max-w-md mx-auto space-y-6">
+      <div className="flex-1 overflow-y-auto p-6">
+        <div className="mx-auto max-w-lg space-y-6">
           {/* Medication name */}
           <div>
             <label
               htmlFor="medName"
-              className="block text-lg font-medium text-foreground mb-2"
+              className="mb-2 block font-medium"
             >
               Medication name
             </label>
@@ -233,9 +206,7 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Aspirin"
-              className="w-full px-4 py-4 text-lg bg-input border-2 border-border rounded-xl
-                       focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                       placeholder:text-muted-foreground/60"
+              className={field}
               autoComplete="off"
             />
           </div>
@@ -244,7 +215,7 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
           <div>
             <label
               htmlFor="medDosage"
-              className="block text-lg font-medium text-foreground mb-2"
+              className="mb-2 block font-medium"
             >
               Dosage
             </label>
@@ -254,18 +225,16 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
               value={dosage}
               onChange={(e) => setDosage(e.target.value)}
               placeholder="e.g., 1 tablet"
-              className="w-full px-4 py-4 text-lg bg-input border-2 border-border rounded-xl
-                       focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                       placeholder:text-muted-foreground/60"
+              className={field}
               autoComplete="off"
             />
           </div>
 
           {/* Time of day */}
           <div>
-            <label className="block text-lg font-medium text-foreground mb-3">
+            <p className="mb-2 font-medium">
               When should it be taken?
-            </label>
+            </p>
             <div className="grid grid-cols-3 gap-3">
               {(Object.keys(timeOfDayLabels) as TimeOfDay[]).map((time) => {
                 const Icon = timeIcons[time];
@@ -275,24 +244,11 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
                     key={time}
                     type="button"
                     onClick={() => setTimeOfDay(time)}
-                    className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all
-                              touch-manipulation focus:outline-none focus:ring-2 focus:ring-sahay-sage
-                              ${
-                                isSelected
-                                  ? "border-sahay-sage bg-sahay-sage-light"
-                                  : "border-border bg-card hover:border-sahay-sage/50"
-                              }`}
+                    className={choiceClass(isSelected)}
                     aria-pressed={isSelected}
                   >
-                    <Icon
-                      className={`w-6 h-6 ${isSelected ? "text-sahay-sage" : "text-muted-foreground"}`}
-                      strokeWidth={1.5}
-                    />
-                    <span
-                      className={`text-base font-medium ${isSelected ? "text-foreground" : "text-muted-foreground"}`}
-                    >
-                      {timeOfDayLabels[time]}
-                    </span>
+                    <Icon className="h-5 w-5" />
+                    {timeOfDayLabels[time]}
                   </button>
                 );
               })}
@@ -303,7 +259,7 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
           <div>
             <label
               htmlFor="medTime"
-              className="block text-lg font-medium text-foreground mb-2"
+              className="mb-2 block font-medium"
             >
               Exact time{" "}
               <span className="text-muted-foreground font-normal">
@@ -315,12 +271,10 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="w-full px-4 py-4 text-lg bg-input border-2 border-border rounded-xl
-                       focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                       placeholder:text-muted-foreground/60"
+              className={field}
             />
             <p className="text-muted-foreground text-sm mt-2">
-              Helps us send more precise reminders
+              The reminder rings at this time
             </p>
           </div>
 
@@ -328,9 +282,9 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
           <div>
             <label
               htmlFor="medExplanation"
-              className="block text-lg font-medium text-foreground mb-2"
+              className="mb-2 block font-medium"
             >
-              Medicine Description / Instructions for Senior
+              Instructions for the care receiver
             </label>
             <textarea
               id="medExplanation"
@@ -338,12 +292,10 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
               value={simpleExplanation}
               onChange={(e) => setSimpleExplanation(e.target.value)}
               placeholder="e.g., Take 1 tablet with a full glass of water after breakfast"
-              className="w-full px-4 py-3 text-lg bg-input border-2 border-border rounded-xl
-                       focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                       placeholder:text-muted-foreground/60 resize-none"
+              className={field}
             />
             <p className="text-muted-foreground text-sm mt-1.5">
-              Shown in large text directly on the senior&apos;s screen and during intake reminders
+              Shown in large text with the reminder
             </p>
           </div>
 
@@ -351,9 +303,9 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
           <div>
             <label
               htmlFor="medNotes"
-              className="block text-lg font-medium text-foreground mb-2"
+              className="mb-2 block font-medium"
             >
-              Caregiver Notes{" "}
+              Notes for caregivers{" "}
               <span className="text-muted-foreground font-normal">
                 (optional)
               </span>
@@ -364,98 +316,67 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g., Doctor advised checking blood sugar"
-              className="w-full px-4 py-4 text-lg bg-input border-2 border-border rounded-xl
-                       focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                       placeholder:text-muted-foreground/60"
+              className={field}
               autoComplete="off"
             />
           </div>
 
           {/* Meal / Food Instruction */}
           <div>
-            <label className="block text-lg font-medium text-foreground mb-2">
-              Food & Meal Timing
-            </label>
+            <p className="mb-2 font-medium">
+              With or without food
+            </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: "before_meal" as FoodInstruction, label: "Before Meal", desc: "Empty stomach", icon: Coffee },
-                { id: "with_meal" as FoodInstruction, label: "With Meal", desc: "With food", icon: Utensils },
-                { id: "after_meal" as FoodInstruction, label: "After Meal", desc: "After eating", icon: Utensils },
-                { id: "anytime" as FoodInstruction, label: "Anytime", desc: "No restriction", icon: Clock },
-              ].map((item) => {
-                const isSelected = foodInstruction === item.id;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFoodInstruction(item.id)}
-                    className={cn(
-                      "flex flex-col items-center justify-center p-3 rounded-xl border-2 text-center transition-all",
-                      isSelected
-                        ? "border-sahay-sage bg-sahay-sage/10 text-sahay-sage-dark font-semibold shadow-sm"
-                        : "border-border bg-card hover:border-sahay-sage/40 text-muted-foreground"
-                    )}
-                  >
-                    <Icon className="w-5 h-5 mb-1.5" />
-                    <span className="text-sm font-medium">{item.label}</span>
-                    <span className="text-[11px] opacity-75">{item.desc}</span>
-                  </button>
-                );
-              })}
+              {FOOD_OPTIONS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFoodInstruction(id)}
+                  aria-pressed={foodInstruction === id}
+                  className={choiceClass(foodInstruction === id)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
           {/* Visual Pill Identification: Color & Shape */}
-          <div className="bg-muted/40 p-4 rounded-2xl border border-border/80 space-y-4">
+          <div className="space-y-6">
             <div>
-              <label className="block text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-2.5">
-                Pill Visual Color Tag
-              </label>
+              <p className="mb-2 font-medium">
+                Pill colour
+              </p>
               <div className="flex flex-wrap items-center gap-3">
-                {[
-                  { id: "white" as MedicationColor, label: "White", bg: "bg-white", ring: "ring-slate-300" },
-                  { id: "blue" as MedicationColor, label: "Blue", bg: "bg-blue-400", ring: "ring-blue-500" },
-                  { id: "pink" as MedicationColor, label: "Pink", bg: "bg-pink-400", ring: "ring-pink-500" },
-                  { id: "yellow" as MedicationColor, label: "Yellow", bg: "bg-amber-300", ring: "ring-amber-400" },
-                  { id: "orange" as MedicationColor, label: "Orange", bg: "bg-orange-400", ring: "ring-orange-500" },
-                  { id: "green" as MedicationColor, label: "Green", bg: "bg-emerald-400", ring: "ring-emerald-500" },
-                  { id: "red" as MedicationColor, label: "Red", bg: "bg-rose-500", ring: "ring-rose-600" },
-                ].map((c) => {
-                  const isSelected = color === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setColor(c.id)}
-                      className={cn(
-                        "w-9 h-9 rounded-full border border-black/10 flex items-center justify-center transition-all",
-                        c.bg,
-                        isSelected ? "scale-110 shadow-md ring-2 ring-offset-2 ring-sahay-sage" : "opacity-80 hover:opacity-100"
-                      )}
-                      title={c.label}
-                      aria-label={`Pill color ${c.label}`}
-                    >
-                      {isSelected && (
-                        <Check className={cn("w-4 h-4", c.id === "white" || c.id === "yellow" ? "text-slate-800" : "text-white")} />
-                      )}
-                    </button>
-                  );
-                })}
+                {(["white", "blue", "pink", "yellow", "orange", "green", "red"] as MedicationColor[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    className={cn(
+                      "rounded-lg border bg-card p-1.5 transition-colors",
+                      color === c ? "border-primary ring-1 ring-primary" : "border-border hover:bg-secondary",
+                    )}
+                    aria-pressed={color === c}
+                    aria-label={`Pill colour ${c}`}
+                  >
+                    <PillIcon color={c} shape={shape} className="w-10" />
+                  </button>
+                ))}
               </div>
             </div>
 
             {/* Pill Shape */}
             <div>
-              <label className="block text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                Pill Shape
-              </label>
+              <p className="mb-2 font-medium">
+                Pill shape
+              </p>
               <div className="grid grid-cols-4 gap-2">
                 {[
-                  { id: "round" as MedicationShape, label: "Round", shapeClass: "w-5 h-5 rounded-full" },
-                  { id: "oval" as MedicationShape, label: "Oval", shapeClass: "w-6 h-4 rounded-full" },
-                  { id: "capsule" as MedicationShape, label: "Capsule", shapeClass: "w-7 h-3 rounded-full" },
-                  { id: "rectangle" as MedicationShape, label: "Tab", shapeClass: "w-6 h-3.5 rounded-sm" },
+                  { id: "round" as MedicationShape, label: "Round" },
+                  { id: "oval" as MedicationShape, label: "Oval" },
+                  { id: "capsule" as MedicationShape, label: "Capsule" },
+                  { id: "rectangle" as MedicationShape, label: "Oblong" },
                 ].map((s) => {
                   const isSelected = shape === s.id;
                   return (
@@ -463,15 +384,11 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
                       key={s.id}
                       type="button"
                       onClick={() => setShape(s.id)}
-                      className={cn(
-                        "flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border transition-all",
-                        isSelected
-                          ? "border-sahay-sage bg-sahay-sage/10 text-sahay-sage-dark font-medium"
-                          : "border-border bg-card text-muted-foreground hover:border-sahay-sage/40"
-                      )}
+                      aria-pressed={isSelected}
+                      className={choiceClass(isSelected)}
                     >
-                      <div className={cn("border border-foreground/30 bg-muted mb-1.5", s.shapeClass)} />
-                      <span className="text-xs">{s.label}</span>
+                      <PillIcon color={color} shape={s.id} className="w-10" />
+                      {s.label}
                     </button>
                   );
                 })}
@@ -480,39 +397,39 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
 
             {/* Pill Photo Upload */}
             <div>
-              <label className="block text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                Pill Photo (Helps Senior Recognize)
-              </label>
+              <p className="mb-2 font-medium">
+                Pill photo
+              </p>
               {imageUrl ? (
-                <div className="flex items-center gap-3 p-3 bg-card border border-border rounded-xl">
+                <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={imageUrl}
                     alt="Pill preview"
-                    className="w-16 h-16 rounded-lg object-cover border border-border shadow-sm"
+                    className="w-16 h-16 rounded-lg object-cover border border-border"
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">Photo attached</p>
-                    <p className="text-xs text-muted-foreground">Will appear on senior intake cards</p>
+                    <p className="text-xs text-muted-foreground">Shown with the reminder</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setImageUrl("")}
-                    className="p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors"
-                    title="Remove photo"
+                    className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                    aria-label="Remove photo"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
               ) : (
-                <label className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-border hover:border-sahay-sage rounded-xl cursor-pointer bg-card/60 transition-colors">
-                  <Camera className="w-5 h-5 text-sahay-sage" />
-                  <span className="text-sm font-medium text-foreground">Upload or Snap Pill Photo</span>
+                <label className={cn(quietButton, "cursor-pointer focus-within:ring-2 focus-within:ring-ring")}>
+                  <Camera className="h-4 w-4" />
+                  Add a photo
                   <input
                     type="file"
                     accept="image/*"
                     onChange={handlePhotoUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
               )}
@@ -521,23 +438,14 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
 
           {/* Refill awareness (optional) */}
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <RefreshCw className="w-5 h-5 text-muted-foreground" />
-              <label
-                htmlFor="medRefill"
-                className="text-lg font-medium text-foreground"
-              >
-                Refill awareness{" "}
-                <span className="text-muted-foreground font-normal">
-                  (optional)
-                </span>
-              </label>
-            </div>
+            <label htmlFor="medRefill" className="mb-2 block font-medium">
+              Days of supply left{" "}
+              <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
             <p className="text-muted-foreground text-sm mb-3">
-              No need to count pills - just a gentle awareness of when refill
-              might be needed
+              You get a warning when this runs low
             </p>
-            <div className="flex items-center gap-3">
+            <div>
               <input
                 id="medRefill"
                 type="number"
@@ -549,18 +457,12 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
                     e.target.value ? Number(e.target.value) : undefined,
                   )
                 }
-                placeholder="Days left"
-                className="w-32 px-4 py-3 text-lg bg-input border-2 border-border rounded-xl
-                         focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                         placeholder:text-muted-foreground/60"
+                className={cn(field, "w-28")}
               />
-              <span className="text-muted-foreground">
-                days of supply remaining
-              </span>
             </div>
             {refillDaysLeft !== undefined && refillDaysLeft <= 7 && (
-              <p className="mt-2 text-sahay-pending text-sm">
-                This medication may need a refill soon
+              <p className="mt-2 text-warning text-sm">
+                This is low enough to order a refill
               </p>
             )}
           </div>
@@ -570,10 +472,7 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
             <button
               type="button"
               onClick={() => setShowDeleteConfirm(true)}
-              className="w-full py-3 px-4 text-destructive text-lg font-medium
-                       rounded-xl border-2 border-destructive/30 bg-destructive/5
-                       hover:bg-destructive/10 transition-colors touch-manipulation
-                       focus:outline-none focus:ring-2 focus:ring-destructive"
+              className={cn(quietButton, "text-destructive")}
             >
               Remove this medication
             </button>
@@ -581,26 +480,22 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
 
           {/* Delete confirmation */}
           {isEditing && showDeleteConfirm && (
-            <div className="p-4 bg-destructive/10 rounded-xl border-2 border-destructive/30">
-              <p className="text-foreground mb-4">
-                Are you sure you want to remove {medication?.name}?
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+              <p className="mb-4">
+                Remove {medication?.name}? Its reminders stop.
               </p>
-              <div className="flex gap-3">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(false)}
-                  className="flex-1 py-3 px-4 bg-secondary text-foreground font-medium
-                           rounded-xl transition-colors touch-manipulation
-                           focus:outline-none focus:ring-2 focus:ring-sahay-sage"
+                  className={quietButton}
                 >
                   Keep it
                 </button>
                 <button
                   type="button"
                   onClick={handleDelete}
-                  className="flex-1 py-3 px-4 bg-destructive text-destructive-foreground font-medium
-                           rounded-xl flex items-center justify-center gap-2 transition-colors touch-manipulation
-                           focus:outline-none focus:ring-2 focus:ring-destructive"
+                  className={dangerButton}
                 >
                   <Trash2 className="w-4 h-4" />
                   Remove
@@ -612,17 +507,14 @@ export function MedicationForm({ medication, onClose }: MedicationFormProps) {
       </div>
 
       {/* Footer with save button */}
-      <footer className="p-6 border-t border-border bg-card">
-        <div className="max-w-md mx-auto">
+      <footer className="border-t border-border bg-card px-6 py-4">
+        <div className="mx-auto max-w-lg">
           <button
             onClick={handleSubmit}
             disabled={!name.trim() || !dosage.trim()}
-            className="w-full py-4 px-6 bg-primary text-primary-foreground text-lg font-semibold
-                     rounded-xl flex items-center justify-center gap-2 transition-all
-                     hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed
-                     touch-manipulation focus:outline-none focus:ring-2 focus:ring-sahay-sage focus:ring-offset-2"
+            className={cn(primaryButton, "h-12 w-full text-base")}
           >
-            <Check className="w-5 h-5" />
+            <Check className="h-5 w-5" />
             {isEditing ? "Save changes" : "Add medication"}
           </button>
         </div>
