@@ -115,6 +115,24 @@ const AFFIRMATIONS = [
 ];
 
 /**
+ * Words that mean the dose was not taken, or that the sentence is about
+ * something else (a refill, a plan). A missed "taken" can be corrected with one
+ * tap; a false one hides a missed dose from the family, so these always win.
+ * cleanText() turns "didn't" into "didn t".
+ */
+const NOT_TAKEN =
+  /\b(not|never|cannot|(?:did|have|has|do|does|could|ca|wo)n ?t|forgot|forget|missed|skip|skipped|later|will take|going to take|need|needs|refill|order|buy|should i|nahi|nahin|bhool)\b/;
+
+/** True when the text says a dose was taken, not only names a medicine. */
+export function saysTaken(text: string): boolean {
+  const cleaned = cleanText(text);
+  return (
+    !NOT_TAKEN.test(cleaned) &&
+    /\b(took|taken|had|swallowed|finished|le li|le liya|kha li|kha liya|ho gaya)\b/.test(cleaned)
+  );
+}
+
+/**
  * Matches a spoken transcript against the patient's medications.
  */
 export function matchMedicationFromTranscript(
@@ -132,6 +150,14 @@ export function matchMedicationFromTranscript(
   }
 
   const cleaned = cleanText(rawTranscript);
+  if (NOT_TAKEN.test(cleaned)) {
+    return {
+      matchedMed: null,
+      confidence: "high",
+      intent: "unknown",
+      feedbackMessage: "Nothing was marked as taken.",
+    };
+  }
   const words = cleaned.split(" ").filter((w) => w.length > 0);
   const untakenMeds = medications.filter((m) => !m.taken);
 
