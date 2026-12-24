@@ -1,5 +1,27 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="bg">#FFFBF5</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#17403F</color>
+    <color name="mute">#48605F</color>
+    <color name="line">#F0E9DD</color>
+    <color name="soft">#E6F2EA</color>
+    <color name="main">#1B6B5F</color>
+    <color name="on_main">#FFFFFF</color>
+    <color name="good">#267A4C</color>
+    <color name="warn">#8A5A0B</color>
+    <color name="bad">#C23A3A</color>
+    <color name="on_bad">#FFFFFF</color>
+    <color name="launcher">#1B6B5F</color>
+    <color name="mint">#DDF3D8</color>
+    <color name="mint_ink">#38824B</color>
+    <color name="lilac">#E9E1FD</color>
+    <color name="lilac_ink">#7355C4</color>
+    <color name="sky">#DCEBFB</color>
+    <color name="sky_ink">#3573B1</color>
+    <color name="sun">#FFEFC0</color>
+    <color name="sun_ink">#9A6A0C</color>
+    <color name="peach">#FDE3D6</color>
+    <color name="peach_ink">#B95632</color>
+    <color name="rose">#FBDDDB</color>
+    <color name="rose_ink">#BE3B3B</color>
 </resources>
