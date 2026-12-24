@@ -378,12 +378,28 @@ export async function setupMockApi(page: Page, role: 'caregiver' | 'care_receive
   });
 
   // Intercept Timeline Events
+  const postedEvents: any[] = [];
   await page.route(/\/api\/timeline/, async (route) => {
+    const method = route.request().method();
+    if (method === 'POST') {
+      const body = route.request().postDataJSON() || {};
+      const event = { ...body, id: `tl-posted-${postedEvents.length + 1}`, created_at: new Date().toISOString() };
+      postedEvents.unshift(event);
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ event }) });
+      return;
+    }
+    if (method === 'PATCH') {
+      const open = postedEvents.filter((e) => e.type === 'help_requested');
+      open.forEach((e) => (e.note = 'resolved'));
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ event: open[0] || null }) });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         events: [
+          ...postedEvents,
           {
             id: 'tl-1',
             type: 'check_in',
