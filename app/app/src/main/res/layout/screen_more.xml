@@ -1,0 +1,19 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/back" style="@style/Round" android:contentDescription="Back" android:src="@drawable/ic_back" android:layout_marginEnd="14dp" />
+            <TextView style="@style/T.H1" android:text="Settings" android:layout_width="0dp" android:layout_weight="1" />
+        </LinearLayout>
+        <TextView style="@style/T.H2" android:text="This phone" />
+        <LinearLayout android:id="@+id/permissions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <LinearLayout android:id="@+id/circle" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView style="@style/T.H2" android:text="Care team" />
+            <LinearLayout android:id="@+id/team" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            <TextView style="@style/T.H2" android:text="Emergency contacts" />
+            <LinearLayout android:id="@+id/contacts" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/addContact" style="@style/Btn.Soft" android:text="Add a contact" app:icon="@drawable/ic_plus" />
+        </LinearLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/link" style="@style/Btn.Soft" android:text="Care for another person" android:layout_marginTop="24dp" app:icon="@drawable/ic_users" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/out" style="@style/Btn.Text" android:text="Sign out" app:icon="@drawable/ic_out" app:iconTint="@color/bad" android:textColor="@color/bad" android:layout_gravity="center" android:layout_marginTop="16dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
