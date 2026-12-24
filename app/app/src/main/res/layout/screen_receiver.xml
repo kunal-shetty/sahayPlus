@@ -1,0 +1,66 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout style="@style/Page">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:src="@drawable/logo" />
+                <TextView style="@style/T.H2" android:text="Sahay+" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="8dp" android:layout_marginTop="0dp" android:layout_marginBottom="0dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/more" style="@style/Btn.Text" android:text="Settings" app:icon="@drawable/ic_settings" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/notesOff" style="@style/Card" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/card_sun" android:visibility="gone">
+                <ImageView android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no" android:src="@drawable/ic_bell" app:tint="@color/warn" />
+                <TextView style="@style/T.Strong" android:text="Notifications are off, so medicine alarms can\'t ring. Tap to turn them on." android:layout_width="0dp" android:layout_weight="1" android:textColor="@color/warn" android:layout_marginStart="14dp" />
+            </LinearLayout>
+            <FrameLayout android:id="@+id/hero" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:background="@drawable/card_soft">
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:src="@drawable/art_hero" android:scaleType="centerCrop" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:minHeight="164dp" android:padding="20dp">
+                    <TextView android:id="@+id/greeting" style="@style/T" android:textSize="19sp" />
+                    <TextView android:id="@+id/hello" style="@style/T.Big" />
+                    <TextView android:id="@+id/progress" style="@style/T.Strong" android:layout_marginTop="4dp" android:layout_width="240dp" android:textSize="19sp" />
+                </LinearLayout>
+            </FrameLayout>
+            <LinearLayout android:id="@+id/linkCard" style="@style/Card">
+                <TextView style="@style/T.Strong" android:text="Your care code" android:textSize="20sp" />
+                <TextView android:id="@+id/code" style="@style/T.Big" android:letterSpacing="0.2" android:textColor="@color/main" android:textIsSelectable="true" android:layout_marginTop="8dp" />
+                <TextView style="@style/T.Mute" android:text="Give this to the person who cares for you. They type it into Sahay+ on their phone or computer." android:layout_marginTop="8dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/share" style="@style/Btn" android:text="Share the code" app:icon="@drawable/ic_share" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/newCode" style="@style/Btn.Text" android:text="Get a new code" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/today" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:id="@+id/undoBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp" android:background="@drawable/card_soft" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="8dp" android:visibility="gone">
+                    <ImageView android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="12dp" android:importantForAccessibility="no" android:src="@drawable/ic_check" />
+                    <TextView android:id="@+id/undoText" style="@style/T.Strong" android:layout_width="0dp" android:layout_weight="1" android:accessibilityLiveRegion="polite" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/undo" style="@style/Btn.Text" android:text="Undo" android:minHeight="60dp" android:textSize="18sp" app:icon="@drawable/ic_undo" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/next" style="@style/Card">
+                    <TextView android:id="@+id/nextLabel" style="@style/T.Strong" android:textColor="@color/main" android:textSize="20sp" android:layout_marginBottom="12dp" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                        <ImageView android:layout_width="60dp" android:layout_height="60dp" android:background="@drawable/tile" android:importantForAccessibility="no" android:scaleType="center" android:src="@drawable/ic_pill" app:tint="@color/mint_ink" />
+                        <LinearLayout android:layout_height="wrap_content" android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="14dp">
+                            <TextView android:id="@+id/nextName" style="@style/T.H1" android:textSize="27sp" />
+                            <TextView android:id="@+id/nextDosage" style="@style/T" android:textSize="20sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <TextView android:id="@+id/nextAbout" style="@style/T.Mute" android:layout_marginTop="8dp" android:textSize="18sp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/took" style="@style/Btn.Big" android:text="I took it" android:layout_marginTop="14dp" app:icon="@drawable/ic_check" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/speak" style="@style/Btn.SoftBig" android:text="@string/speak" app:icon="@drawable/ic_mic" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/feel" style="@style/Card">
+                    <TextView android:id="@+id/feelTitle" style="@style/T.Strong" android:textSize="20sp" />
+                    <LinearLayout android:id="@+id/feelButtons" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp" android:baselineAligned="false">
+                        <TextView android:id="@+id/great" style="@style/Mood" android:text="Great" app:drawableTopCompat="@drawable/face_great" android:clickable="true" android:focusable="true" />
+                        <TextView android:id="@+id/okay" style="@style/Mood" android:text="Okay" app:drawableTopCompat="@drawable/face_okay" android:clickable="true" android:focusable="true" />
+                        <TextView android:id="@+id/notGreat" style="@style/Mood" android:text="Not so good" app:drawableTopCompat="@drawable/face_low" android:clickable="true" android:focusable="true" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView style="@style/T.H2" android:text="Talk to your family" />
+                <LinearLayout android:id="@+id/links" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false">
+                    <TextView android:id="@+id/messages" style="@style/Quick" android:text="Messages" android:background="@drawable/quick_lilac" app:drawableStartCompat="@drawable/ic_message" android:clickable="true" android:focusable="true" />
+                    <TextView android:id="@+id/call" style="@style/Quick" android:text="Call" android:background="@drawable/quick_mint" app:drawableStartCompat="@drawable/ic_phone" android:clickable="true" android:focusable="true" android:layout_marginStart="12dp" />
+                </LinearLayout>
+                <TextView android:id="@+id/listTitle" style="@style/T.H2" android:text="Today" />
+                <LinearLayout android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <com.google.android.material.button.MaterialButton android:id="@+id/sos" style="@style/Btn.BadBig" android:text="SOS, I need help" app:icon="@drawable/ic_sos" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:layout_marginTop="8dp" android:layout_marginBottom="8dp" />
+</LinearLayout>
