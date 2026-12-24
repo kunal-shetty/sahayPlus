@@ -1,0 +1,141 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="App" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:fontFamily">@font/body</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="colorPrimary">@color/main</item>
+        <item name="colorOnPrimary">@color/on_main</item>
+        <item name="colorSecondaryContainer">@color/soft</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorSurfaceContainer">@color/card</item>
+        <item name="colorSurfaceContainerHigh">@color/card</item>
+        <item name="colorSurfaceContainerHighest">@color/soft</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/mute</item>
+        <item name="colorOutline">@color/line</item>
+        <item name="colorError">@color/bad</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="materialAlertDialogTheme">@style/Ask</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+
+    <!-- Text -->
+    <style name="T" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:fontFamily">@font/body</item>
+    </style>
+    <style name="T.Mute"><item name="android:textColor">@color/mute</item></style>
+    <style name="T.Small"><item name="android:textSize">16sp</item><item name="android:textColor">@color/mute</item></style>
+    <style name="T.Strong"><item name="android:fontFamily">@font/strong</item></style>
+    <style name="T.H1"><item name="android:fontFamily">@font/strong</item><item name="android:textSize">28sp</item><item name="android:accessibilityHeading" tools:targetApi="28">true</item></style>
+    <style name="T.H2" parent="T.H1"><item name="android:textSize">22sp</item><item name="android:layout_marginTop">24dp</item><item name="android:layout_marginBottom">8dp</item></style>
+    <style name="T.Big" parent="T.H1"><item name="android:textSize">34sp</item></style>
+
+    <!-- Questions, in letters as large as the rest -->
+    <style name="Ask" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="materialAlertDialogTitleTextStyle">@style/Ask.Title</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/Ask.Body</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Btn.Text</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Btn.Text</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Btn.Text</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+    <style name="Ask.Title" parent="MaterialAlertDialog.Material3.Title.Text"><item name="android:textSize">24sp</item><item name="android:textColor">@color/ink</item><item name="android:fontFamily">@font/strong</item></style>
+    <style name="Ask.Body" parent="MaterialAlertDialog.Material3.Body.Text"><item name="android:textSize">19sp</item><item name="android:textColor">@color/ink</item><item name="android:fontFamily">@font/body</item></style>
+
+    <!-- Buttons. Big is for the care receiver -->
+    <style name="Btn" parent="Widget.Material3.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="cornerRadius">28dp</item>
+        <item name="android:fontFamily">@font/strong</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">10dp</item>
+    </style>
+    <style name="Btn.Soft"><item name="backgroundTint">@color/soft</item><item name="android:textColor">@color/main</item><item name="iconTint">@color/main</item></style>
+    <style name="Btn.Bad"><item name="backgroundTint">@color/bad</item><item name="android:textColor">@color/on_bad</item></style>
+    <style name="Btn.Big"><item name="android:minHeight">72dp</item><item name="android:textSize">21sp</item><item name="cornerRadius">36dp</item><item name="iconSize">26dp</item></style>
+    <style name="Btn.SoftBig" parent="Btn.Soft"><item name="android:minHeight">66dp</item><item name="android:textSize">19sp</item><item name="cornerRadius">36dp</item></style>
+    <style name="Btn.BadBig" parent="Btn.Bad"><item name="android:minHeight">76dp</item><item name="android:textSize">22sp</item><item name="cornerRadius">38dp</item><item name="iconSize">28dp</item></style>
+    <style name="Btn.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:fontFamily">@font/strong</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="NavText" parent=""><item name="android:textSize">14sp</item><item name="android:fontFamily">@font/strong</item></style>
+
+    <!-- Containers -->
+    <style name="Card" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:background">@drawable/card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">18dp</item>
+    </style>
+    <style name="Scroll" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:fillViewport">true</item>
+    </style>
+    <style name="Page" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">20dp</item>
+    </style>
+    <style name="Field" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="boxStrokeErrorColor">@color/bad</item>
+        <item name="boxBackgroundColor">@color/card</item>
+        <item name="boxCornerRadiusTopStart">18dp</item>
+        <item name="boxCornerRadiusTopEnd">18dp</item>
+        <item name="boxCornerRadiusBottomStart">18dp</item>
+        <item name="boxCornerRadiusBottomEnd">18dp</item>
+    </style>
+    <!-- A round icon button -->
+    <style name="Round" parent="">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:background">@drawable/round</item>
+        <item name="android:scaleType">center</item>
+    </style>
+    <!-- One of the three faces -->
+    <style name="Mood" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/press</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:gravity">top|center_horizontal</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">@font/strong</item>
+    </style>
+    <!-- A pastel shortcut -->
+    <style name="Quick" parent="Mood">
+        <item name="android:drawablePadding">10dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">76dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+</resources>
