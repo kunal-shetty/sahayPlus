@@ -15,24 +15,23 @@ import "./globals.css";
 /** Nunito font configuration for a soft, accessible look. */
 const nunito = Nunito({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   display: "swap",
+  variable: "--font-nunito",
 });
 
 /** SEO and application metadata. */
 export const metadata: Metadata = {
-  title: "Sahay+ | Gentle Medication Care",
+  title: "Sahay+",
   description:
-    "A calm, human-centered healthcare app for families managing everyday medication routines together.",
+    "Medicine reminders for a parent, and a live view of the day for the family looking after them.",
 };
 
-/** Viewport settings to optimize the mobile experience and prevent unwanted zooming. */
+/** Zoom stays enabled: many of the people using this need larger text. */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: "#f5f3ed",
+  themeColor: "#fafaf9",
 };
 
 /**
@@ -52,10 +51,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${nunito.className} antialiased min-h-screen bg-background text-foreground`}
+        className={`${nunito.variable} font-sans antialiased min-h-screen bg-background text-foreground`}
       >
         <SahayProvider>{children}</SahayProvider>
-        <Analytics />
+        {/* The analytics script is only served on Vercel; elsewhere it 404s. */}
+        {process.env.VERCEL && <Analytics />}
       </body>
     </html>
   );
