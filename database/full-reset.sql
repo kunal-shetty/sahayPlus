@@ -10,7 +10,7 @@
 
 
 -- ============================================================================
--- PART 1 — DROP EVERYTHING  (verbatim from supabase/reset.sql)
+-- PART 1 — DROP EVERYTHING  (verbatim from database/reset.sql)
 -- ============================================================================
 
 -- 1. Drop every RLS policy on public tables
@@ -83,7 +83,7 @@ drop type if exists public.user_role           cascade;
 
 
 -- ============================================================================
--- PART 2 — RECREATE EVERYTHING  (verbatim from supabase/schema.sql)
+-- PART 2 — RECREATE EVERYTHING  (verbatim from database/schema.sql)
 -- ============================================================================
 
 -- =============================================================================
