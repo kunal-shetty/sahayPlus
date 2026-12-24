@@ -198,7 +198,8 @@ interface SahayContextValue {
 
   // Messaging
   /** Sends a message to the other party in the care relationship. */
-  sendMessage: (text: string, isQuickMessage?: boolean) => void
+  /** Resolves to true once the server has saved the message. */
+  sendMessage: (text: string, isQuickMessage?: boolean) => Promise<boolean>
   /** Marks a specific message as read. */
   markMessageRead: (id: string) => void
   /** Calculates the number of unread messages. */
@@ -228,6 +229,8 @@ interface SahayContextValue {
   completeDailyCheckIn: () => void
   /** Sends an urgent help request to the caregiver. */
   requestHelp: () => void
+  /** Whether the SOS from this device has reached the server. */
+  helpDelivery: HelpDelivery
   /** Resolves an active help request across devices. */
   resolveHelpRequest: (eventId?: string) => Promise<void>
   /** Reports an overdue medication dose to caregiver with realtime broadcast and notification. */
@@ -322,6 +325,45 @@ async function resolveSafetyCheckId(crId: string, triggeredAt: string): Promise<
   }
 }
 
+/** not_linked: there is no caregiver to send to. failed: still being retried. */
+export type HelpDelivery = 'idle' | 'sending' | 'sent' | 'failed' | 'not_linked'
+
+const HELP_RETRY_MS = 5_000
+const HELP_TIMEOUT_MS = 10_000
+
+/** Rejects if the promise takes too long, as a request on a dead connection can. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out')), ms)
+    promise.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+/**
+ * Keeps an SOS sent in the last minute when a refresh was answered before the
+ * server had saved it, so the alert does not vanish from the sender's screen.
+ */
+function keepUnsavedHelp(fresh: TimelineEvent[], previous: TimelineEvent[]): TimelineEvent[] {
+  const MINUTE = 60_000
+  const at = (e: TimelineEvent) => new Date(e.timestamp).getTime()
+  const unsaved = previous.filter(
+    (e) =>
+      e.type === 'help_requested' &&
+      !e.note?.includes('resolved') &&
+      Date.now() - at(e) < MINUTE &&
+      !fresh.some((s) => s.type === 'help_requested' && Math.abs(at(s) - at(e)) < MINUTE)
+  )
+  return unsaved.length > 0 ? [...unsaved, ...fresh] : fresh
+}
+
+/** The API stores only a medicine's id on an event; fill in its name for display. */
+function withMedicationNames(events: TimelineEvent[], medications: Medication[]): TimelineEvent[] {
+  const names = new Map(medications.map((m) => [m.id, m.name]))
+  return events.map((e) =>
+    e.medicationName || !e.medicationId ? e : { ...e, medicationName: names.get(e.medicationId) }
+  )
+}
+
 /**
  * Provider component that wraps the application and manages global state.
  * It handles auth restoration from localStorage, data synchronization with the API,
@@ -333,6 +375,17 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   const [isDataLoading, setIsDataLoading] = useState(false)
   const [user, setUser] = useState<SahayUser | null>(null)
   const [caregiverId, setCaregiverId] = useState<string | null>(null)
+  const [helpDelivery, setHelpDelivery] = useState<HelpDelivery>('idle')
+  /** Bumped by every new or resolved SOS, which stops the retries of an older one. */
+  const helpAttemptRef = useRef(0)
+  const userId = user?.id
+  useEffect(() => {
+    // Signing out, or in as someone else, ends any SOS still being retried.
+    return () => {
+      helpAttemptRef.current++
+      setHelpDelivery('idle')
+    }
+  }, [userId])
   const realtimeChannelRef = useRef<any>(null)
 
   /** Broadcasts real-time events to other connected devices in this care relationship */
@@ -709,7 +762,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
               const imageUrl = meta.imageUrl || prevMed?.imageUrl || localMeta?.imageUrl
               const color = meta.color || prevMed?.color || localMeta?.color || 'white'
               const shape = meta.shape || prevMed?.shape || localMeta?.shape || 'round'
-              const foodInstruction = meta.foodInstruction || prevMed?.foodInstruction || localMeta?.foodInstruction || 'after_meal'
+              const foodInstruction = meta.foodInstruction || prevMed?.foodInstruction || localMeta?.foodInstruction
               const simpleExplanation = m.simple_explanation || meta.simpleExplanation || prevMed?.simpleExplanation || localMeta?.simpleExplanation
               const finalNotes = stripAllMeta(cleanNotes !== undefined ? cleanNotes : (prevMed?.notes || undefined))
 
@@ -726,7 +779,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
                 notes: finalNotes,
                 taken: takenMedIds.has(mId),
                 lastUpdated: m.updated_at || m.created_at,
-                refillDaysLeft: m.refill_days_left || undefined,
+                refillDaysLeft: m.refill_days_left ?? undefined,
                 pharmacistNote: m.pharmacist_note || undefined,
                 simpleExplanation,
                 imageUrl,
@@ -779,7 +832,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
             currentStreak: currentStreak || prev.currentStreak,
             longestStreak: longestStreak || prev.longestStreak,
             totalDaysTracked: logsByDate.size || mergedClosures.length || prev.totalDaysTracked,
-            timeline: timelineRes.status === 'fulfilled'
+            timeline: withMedicationNames(timelineRes.status === 'fulfilled'
               ? (timelineRes.value?.events || (Array.isArray(timelineRes.value) ? timelineRes.value : [])).map((e: any) => ({
                 id: String(e.id),
                 type: e.type as TimelineEventType,
@@ -788,7 +841,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
                 note: e.note || undefined,
                 actor: e.actor_type as any,
               }))
-              : prev.timeline,
+              : prev.timeline, medsWithTaken),
             contextualNotes: notesRes.status === 'fulfilled'
               ? (notesRes.value?.notes || []).map((n: any) => ({
                 id: String(n.id),
@@ -1035,6 +1088,10 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     (id: string, updates: Partial<Omit<Medication, 'id'>>) => {
       const existing = data.medications.find((m) => m.id === id)
       const merged = { ...existing, ...updates }
+      const doseNote =
+        existing && updates.dosage !== undefined && updates.dosage !== existing.dosage
+          ? `${existing.dosage} changed to ${updates.dosage}`
+          : undefined
       saveLocalMedMeta(id, merged.name || '', {
         imageUrl: merged.imageUrl,
         color: merged.color,
@@ -1074,6 +1131,14 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         safeApiCall(async () => {
           const res = await api.medications.update(id, dbUpdates)
           broadcastCareSync('medication_change', { action: 'update', id })
+          if (doseNote && crIdRef.current) {
+            await api.timeline.create({
+              care_relationship_id: crIdRef.current,
+              type: 'dose_changed',
+              note: doseNote,
+              medication_id: id,
+            })
+          }
           return res
         })
       }
@@ -1123,7 +1188,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       }
     })
 
-    const userId = getUserId()
     if (taken) {
       safeApiCall(async () => {
         const res = await api.medications.take(id)
@@ -1147,7 +1211,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           safeApiCall(() => api.notifications.notifyCaregivers({
             care_relationship_id: crIdRef.current,
             type: 'refill_warning',
-            title: '⚠️ Refill Needed Soon',
+            title: 'Refill needed soon',
             body: `${medName} has only ${med.refillDaysLeft} days of supply left for ${careReceiverName}.`
           }))
         }
@@ -1222,7 +1286,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       }))
 
       const crId = getCareRelId()
-      const userId = getUserId()
       if (crId) {
         safeApiCall(async () => {
           const res = await api.notes.create({
@@ -1316,7 +1379,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       }
 
       const crId = getCareRelId()
-      const userId = getUserId()
       if (crId) {
         safeApiCall(() =>
           api.day.close({
@@ -1419,7 +1481,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           setData((prev) => ({
             ...prev,
             emergencyContacts: (prev.emergencyContacts || []).map((c) =>
-              c.id === tempId ? { ...c, id: String(res.contact.id) } : c
+              c.id === tempId && res?.contact?.id ? { ...c, id: String(res.contact.id) } : c
             ),
           }))
         })
@@ -1477,7 +1539,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     })
 
     const crId = getCareRelId()
-    const userId = getUserId()
     if (crId) {
       safeApiCall(async () => {
         const res = await api.wellness.log({
@@ -1570,7 +1631,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
    * Sends a message to the other party in the care relationship.
    */
   const sendMessage = useCallback(
-    (text: string, isQuickMessage = false) => {
+    async (text: string, isQuickMessage = false): Promise<boolean> => {
       const tempId = generateId()
       const newMessage: CareMessage = {
         id: tempId,
@@ -1586,23 +1647,23 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       }))
 
       const crId = getCareRelId()
-      const userId = getUserId()
-      if (crId) {
-        safeApiCall(async () => {
-          const res = await api.messages.send({
-            care_relationship_id: crId,
-            text,
-          })
-          if (res?.data?.id) {
-            setData((prev) => ({
-              ...prev,
-              messages: (prev.messages || []).map((m) =>
-                m?.id === tempId ? { ...m, id: String(res.data.id) } : m
-              ),
-            }))
-          }
+      if (!crId) return false
+      const saved = await safeApiCall(async () => {
+        const res = await api.messages.send({
+          care_relationship_id: crId,
+          text,
         })
-      }
+        if (res?.data?.id) {
+          setData((prev) => ({
+            ...prev,
+            messages: (prev.messages || []).map((m) =>
+              m?.id === tempId ? { ...m, id: String(res.data.id) } : m
+            ),
+          }))
+        }
+        return true
+      })
+      return saved === true
     },
     [data.userRole, getCareRelId, getUserId]
   )
@@ -1848,36 +1909,62 @@ export function SahayProvider({ children }: { children: ReactNode }) {
 
     setData((prev) => ({ ...prev, timeline: [newEvent, ...prev.timeline] }))
 
+    const attempt = ++helpAttemptRef.current
     const crId = user?.care_relationship_id
-    if (crId) {
-      safeApiCall(async () => {
-        const res = await api.timeline.create({
-          care_relationship_id: crId,
-          type: 'help_requested',
-          note: eventNote,
-        })
-        if (res?.event?.id) {
-          setData((prev) => ({
-            ...prev,
-            timeline: prev.timeline.map((e) =>
-              e.id === tempId ? { ...e, id: String(res.event.id) } : e
-            ),
-          }))
-        }
-        return res
-      })
+    if (!crId) {
+      setHelpDelivery('not_linked')
+      return
     }
 
-    if (caregiverId) {
+    // Keep trying until the server has the SOS, or it is resolved here. The
+    // screen must never say it was sent before that.
+    const deliver = async () => {
+      setHelpDelivery('sending')
+      let savedId: string | undefined
+      let savedAt = now
+      while (helpAttemptRef.current === attempt) {
+        try {
+          const res = await withTimeout(
+            api.timeline.create({ care_relationship_id: crId, type: 'help_requested', note: eventNote }),
+            HELP_TIMEOUT_MS
+          )
+          if (!res?.event?.id) throw new Error('SOS was not saved')
+          savedId = String(res.event.id)
+          savedAt = res.event.created_at || new Date().toISOString()
+          break
+        } catch (err) {
+          console.warn('[Sahay SOS] not sent, retrying', err)
+          if (helpAttemptRef.current !== attempt) return
+          setHelpDelivery('failed')
+          await new Promise((resolve) => setTimeout(resolve, HELP_RETRY_MS))
+        }
+      }
+      if (!savedId) return
+
+      if (helpAttemptRef.current !== attempt) {
+        // Resolved on this phone while the request was on its way.
+        const id = savedId
+        safeApiCall(() => api.timeline.resolve(id, `${eventNote} (resolved)`, crId))
+        return
+      }
+
+      const saved: TimelineEvent = { ...newEvent, id: savedId, timestamp: savedAt }
+      setData((prev) => ({
+        ...prev,
+        timeline: [saved, ...prev.timeline.filter((e) => e.id !== tempId && e.id !== saved.id)],
+      }))
+      setHelpDelivery('sent')
+      showNotification('Help requested', 'Your caregiver has been alerted.')
+
       safeApiCall(() => api.notifications.notifyCaregivers({
-        care_relationship_id: crIdRef.current,
+        care_relationship_id: crId,
         type: 'safety_alert',
         title: 'Help Requested',
         body: `${data.careReceiver?.name || 'Care Receiver'} requested help.`
       }))
-      showNotification('Help Requested', 'Caregiver has been alerted. Help is on the way.')
     }
-  }, [caregiverId, data.careReceiver?.name, user?.care_relationship_id, user?.id])
+    void deliver()
+  }, [data.careReceiver?.name, user?.care_relationship_id])
 
   /**
    * Resolves an active help request across devices by updating the database.
@@ -1886,17 +1973,14 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     // Immediately stop sirens and heartbeat audio alarms
     stopCaregiverEmergencySiren()
     stopHeartbeatPulse()
+    helpAttemptRef.current++
+    setHelpDelivery('idle')
 
     const crId = getCareRelId()
 
-    const target = eventId
-      ? data.timeline.find((e) => e.id === eventId)
-      : data.timeline.find((e) => e.type === 'help_requested' && !e.note?.includes('resolved'))
-
-    const targetId = target?.id
-    const resolvedNote = target?.note
-      ? (target.note.includes('resolved') ? target.note : `${target.note} (resolved)`)
-      : 'resolved'
+    const targets = data.timeline.filter((e) =>
+      eventId ? e.id === eventId : e.type === 'help_requested' && !e.note?.includes('resolved')
+    )
 
     // Optimistically resolve all matching unresolved help_requested events in local state
     // and reset any active escalating safety check
@@ -1920,7 +2004,15 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     }))
 
     broadcastCareSync('sos_resolved', { resolvedAt: new Date().toISOString() })
-    safeApiCall(() => api.timeline.resolve(targetId, resolvedNote, crId))
+    if (targets.length === 0) {
+      safeApiCall(() => api.timeline.resolve(undefined, 'resolved', crId))
+    }
+    for (const e of targets) {
+      const note = e.note
+        ? (e.note.includes('resolved') ? e.note : `${e.note} (resolved)`)
+        : 'resolved'
+      safeApiCall(() => api.timeline.resolve(e.id, note, crId))
+    }
   }, [data.timeline, getCareRelId, broadcastCareSync])
 
   /**
@@ -1939,7 +2031,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           api.notifications.notifyCaregivers({
             care_relationship_id: crIdRef.current,
             type: 'safety_alert',
-            title: '⚠️ Missed Dose Alert',
+            title: 'Missed dose',
             body: `${careReceiverName} has not confirmed ${med.name} (${med.dosage}). Scheduled ${delayMinutes}m ago.`,
           })
         )
@@ -1975,7 +2067,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       }
     })
     const crId = getCareRelId()
-    const userId = getUserId()
     if (crId) {
       safeApiCall(() =>
         api.handover.start({
@@ -2075,11 +2166,11 @@ export function SahayProvider({ children }: { children: ReactNode }) {
 
     if (totalPossible > 0) {
       if (adherenceRate >= 85) {
-        insights.push(`${receiverName} has maintained strong consistency (${adherenceRate}% adherence) over the past 7 days.`)
+        insights.push(`${receiverName} took ${adherenceRate}% of doses over the past 7 days.`)
       } else if (adherenceRate >= 60) {
-        insights.push(`Overall 7-day adherence is at ${adherenceRate}%. A gentle mid-day reminder check-in could help maintain consistency.`)
+        insights.push(`${adherenceRate}% of doses were taken over the past 7 days. A mid-day reminder may help.`)
       } else {
-        insights.push(`Adherence has dipped to ${adherenceRate}% over the past week. Reviewing medicine alarm schedules is recommended.`)
+        insights.push(`Only ${adherenceRate}% of doses were recorded over the past 7 days. Check that the reminder times still suit the day.`)
       }
     }
 
@@ -2092,14 +2183,14 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       (e.type === 'medication_taken' && new Date(e.timestamp).getHours() >= 21)
     )
     if (eveningMeds.length > 0 && eveningMisses.length >= 2) {
-      insights.push("Noticeable pattern: Evening doses are occasionally delayed or taken later than scheduled.")
+      insights.push("Evening doses are sometimes late or skipped.")
     } else if (morningMeds.length > 0 && morningMeds.every(m => m.taken)) {
-      insights.push("Morning routines are running reliably on schedule today.")
+      insights.push("All morning doses are taken today.")
     }
 
     // 3. Positive streak momentum
     if (data.currentStreak && data.currentStreak >= 2) {
-      insights.push(`Active momentum: On a ${data.currentStreak}-day streak of completed medication routines!`)
+      insights.push(`Medicine taken ${data.currentStreak} days in a row.`)
     }
 
     // 4. Prescription modifications
@@ -2107,12 +2198,12 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       ['medication_added', 'medication_removed', 'dose_changed'].includes(e.type)
     )
     if (recentChanges.length > 0) {
-      insights.push(`Prescription changes noted: ${recentChanges.length} routine modification(s) recorded recently.`)
+      insights.push(`${recentChanges.length} recent ${recentChanges.length === 1 ? 'change' : 'changes'} to the medicines.`)
     }
 
     // Fallback if no specific patterns triggered yet
     if (insights.length === 0) {
-      insights.push("Medication routine is currently stable and running smoothly.")
+      insights.push("Nothing unusual so far this week.")
     }
 
     return insights
@@ -2192,14 +2283,14 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       { great: 0, okay: 0, notGreat: 0 }
     )
 
-    let wellnessLabel = 'Stable'
+    let wellnessLabel = 'No check-ins'
     if (wellnessCounts.notGreat > 0) {
-      wellnessLabel = `${wellnessCounts.notGreat} Unwell Alert${wellnessCounts.notGreat > 1 ? 's' : ''}`
+      wellnessLabel = `${wellnessCounts.notGreat} unwell check-in${wellnessCounts.notGreat > 1 ? 's' : ''}`
     } else if (wellnessCounts.great > 0 && wellnessCounts.great >= wellnessCounts.okay) {
       const pct = Math.round((wellnessCounts.great / (totalWellnessChecks || 1)) * 100)
-      wellnessLabel = `Consistently Well (${pct}%)`
+      wellnessLabel = `Mostly well (${pct}%)`
     } else if (totalWellnessChecks > 0) {
-      wellnessLabel = 'Generally Stable'
+      wellnessLabel = 'Mostly okay'
     } else if (wellnessTrend.length > 0) {
       wellnessLabel = wellnessTrend[0] === 'great' ? 'Well' : wellnessTrend[0] === 'okay' ? 'Stable' : 'Needs Review'
     }
@@ -2332,7 +2423,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
             const imageUrl = meta.imageUrl || prevMed?.imageUrl || localMeta?.imageUrl
             const color = meta.color || prevMed?.color || localMeta?.color || 'white'
             const shape = meta.shape || prevMed?.shape || localMeta?.shape || 'round'
-            const foodInstruction = meta.foodInstruction || prevMed?.foodInstruction || localMeta?.foodInstruction || 'after_meal'
+            const foodInstruction = meta.foodInstruction || prevMed?.foodInstruction || localMeta?.foodInstruction
             const simpleExplanation = m.simple_explanation || meta.simpleExplanation || prevMed?.simpleExplanation || localMeta?.simpleExplanation
             const finalNotes = stripAllMeta(cleanNotes !== undefined ? cleanNotes : (prevMed?.notes || undefined))
 
@@ -2349,7 +2440,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
               notes: finalNotes,
               taken: takenMedIds.has(mId),
               lastUpdated: m.updated_at || m.created_at,
-              refillDaysLeft: m.refill_days_left || undefined,
+              refillDaysLeft: m.refill_days_left ?? undefined,
               pharmacistNote: m.pharmacist_note || undefined,
               simpleExplanation,
               imageUrl,
@@ -2395,7 +2486,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         return {
           ...prev,
           medications: updatedMeds,
-          timeline: updatedTimeline,
+          timeline: withMedicationNames(keepUnsavedHelp(updatedTimeline, prev.timeline), updatedMeds),
           wellnessEntries: updatedWellness,
           lastFineCheckIn: todayWellness ? (todayWellness.timestamp || today) : prev.lastFineCheckIn,
           lastChangeNotifiedAt: countChanged ? new Date().toISOString() : prev.lastChangeNotifiedAt,
@@ -2466,7 +2557,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
               return {
                 ...prev,
                 medications: updatedMeds,
-                timeline: updatedTimeline,
+                timeline: withMedicationNames(updatedTimeline, updatedMeds),
               }
             })
           } else if (payload.eventType === 'UPDATE' && payload.new) {
@@ -2501,7 +2592,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
               notes: raw.notes || undefined,
               taken: false,
               lastUpdated: raw.updated_at || raw.created_at || new Date().toISOString(),
-              refillDaysLeft: raw.refill_days_left || undefined,
+              refillDaysLeft: raw.refill_days_left ?? undefined,
               pharmacistNote: raw.pharmacist_note || undefined,
               simpleExplanation: raw.simple_explanation || undefined,
               streak: 0,
@@ -2529,7 +2620,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
                   timeOfDay: (raw.time_of_day as TimeOfDay) ?? m.timeOfDay,
                   time: raw.time !== undefined ? raw.time : m.time,
                   notes: raw.notes !== undefined ? raw.notes : m.notes,
-                  refillDaysLeft: raw.refill_days_left !== undefined ? raw.refill_days_left : m.refillDaysLeft,
+                  refillDaysLeft: raw.refill_days_left !== undefined ? (raw.refill_days_left ?? undefined) : m.refillDaysLeft,
                   pharmacistNote: raw.pharmacist_note !== undefined ? raw.pharmacist_note : m.pharmacistNote,
                   simpleExplanation: raw.simple_explanation !== undefined ? raw.simple_explanation : m.simpleExplanation,
                   lastUpdated: raw.updated_at || new Date().toISOString(),
@@ -2765,6 +2856,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     escalateSafetyCheck,
     completeDailyCheckIn,
     requestHelp,
+    helpDelivery,
     resolveHelpRequest,
     reportOverdueDose,
     startHandover,
