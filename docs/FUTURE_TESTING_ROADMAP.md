@@ -6,17 +6,17 @@ What the tests cover today, and what is worth adding next.
 
 | Layer | Runner | Tests | Covers |
 | --- | --- | :---: | --- |
-| Unit | Vitest (`tests/unit/`) | 37 | API authorization, voice matching (including Hindi), overdue timing, refill countdown, medicine metadata |
-| End-to-end | Playwright (`tests/e2e/`) | 35 | Onboarding, sign-in, care code linking, most caregiver pages, dose alarm, wellness, messages, safety check, SOS, day closure, role redirects |
+| Unit | Vitest (`web/tests/unit/`) | 47 | API authorization, voice matching (including Hindi), overdue timing, refill countdown, medicine metadata |
+| End-to-end | Playwright (`web/tests/e2e/`) | 38 | Onboarding, sign-in, care code linking, most caregiver pages, dose alarm, wellness, messages, safety check, SOS, day closure, role redirects |
 
-The end-to-end tests mock the API (`tests/e2e/helpers/mock-api.ts`), so they
+The end-to-end tests mock the API (`web/tests/e2e/helpers/mock-api.ts`), so they
 don't exercise the real routes or the database.
 
 ## Still to add
 
 ### Care code linking
 
-Related: `app/care-code/page.tsx`, `app/api/care-relationships/link/route.ts`
+Related: `web/app/care-code/page.tsx`, `web/app/api/care-relationships/link/route.ts`
 
 - A wrong code shows "No care receiver found with that code. Please check and try again."
 - A second caregiver sees a pending notice and no care data until approved.
@@ -25,7 +25,7 @@ Related: `app/care-code/page.tsx`, `app/api/care-relationships/link/route.ts`
 
 ### Analytics
 
-Related: `app/caregiver/analytics/page.tsx`, `lib/overdue-utils.ts`
+Related: `web/app/caregiver/analytics/page.tsx`, `web/lib/overdue-utils.ts`
 
 - The 7-day chart shows the right percentage for each day.
 - A missed dose lowers that day only.
@@ -33,7 +33,7 @@ Related: `app/caregiver/analytics/page.tsx`, `lib/overdue-utils.ts`
 
 ### Late doses
 
-Related: `app/care-receiver/page.tsx`, `app/dashboard/page.tsx`, `lib/overdue-utils.ts`
+Related: `web/app/care-receiver/page.tsx`, `web/app/dashboard/page.tsx`, `web/lib/overdue-utils.ts`
 
 - 15 minutes after the scheduled time, the care receiver's open app notifies caregivers once.
 - 30 minutes after it, the dashboard shows the dose as late.
@@ -41,33 +41,33 @@ Related: `app/care-receiver/page.tsx`, `app/dashboard/page.tsx`, `lib/overdue-ut
 
 ### Timeline and history
 
-Related: `app/caregiver/timeline/page.tsx`, `app/caregiver/history/page.tsx`
+Related: `web/app/caregiver/timeline/page.tsx`, `web/app/caregiver/history/page.tsx`
 
 - Neither page has a test yet: check that events list correctly and that filters and search work.
 
 ### Handover
 
-Related: `app/caregiver/roles/page.tsx`, `app/api/handover/`
+Related: `web/app/caregiver/roles/page.tsx`, `web/app/api/handover/`
 
 - A handover ends by itself after its end date.
 - Caregivers who are not primary cannot start or end one.
 
 ### Safety check
 
-Related: `components/care-receiver/safety-check-prompt.tsx`, `app/api/safety-check/`
+Related: `web/components/care-receiver/safety-check-prompt.tsx`, `web/app/api/safety-check/`
 
 - An ignored prompt escalates to the caregiver after 5 minutes.
 
 ### Doctor summary
 
-Related: `app/caregiver/doctor-prep/page.tsx`
+Related: `web/app/caregiver/doctor-prep/page.tsx`
 
 - The 7, 14 and 30 day ranges change the figures.
 - The print layout hides the navigation.
 
 ### Accessibility
 
-Related: `app/care-receiver/page.tsx`, `components/care-receiver/intake-alarm-modal.tsx`
+Related: `web/app/care-receiver/page.tsx`, `web/components/care-receiver/intake-alarm-modal.tsx`
 
 - Light, dark and automatic night mode on the care receiver screen.
 - Buttons on the care receiver screen are at least 48px high.
