@@ -1,0 +1,7 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page">
+        <TextView style="@style/T.H1" android:text="Medicines" />
+        <LinearLayout android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="8dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/add" style="@style/Btn" android:text="Add a medicine" android:layout_marginTop="16dp" app:icon="@drawable/ic_plus" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
