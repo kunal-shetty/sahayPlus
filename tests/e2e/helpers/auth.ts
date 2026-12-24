@@ -1,5 +1,4 @@
 import { Page, expect } from '@playwright/test';
-import fs from 'fs';
 
 /**
  * @file auth.ts
