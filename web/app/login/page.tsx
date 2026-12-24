@@ -4,15 +4,13 @@
  * @file page.tsx
  * @description Sign in / create account for Sahay+.
  * Sign in: email + password, checked by Supabase Auth.
- * Create account: name, role, email and password.
+ * Create account: name, email and password, always as a caregiver.
  */
 
 import { useState } from "react";
 import {
-  Heart,
   Mail,
   User,
-  Users,
   Loader2,
   Lock,
   Eye,
@@ -27,11 +25,6 @@ const inputClass =
     "placeholder:text-muted-foreground " +
     "focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
-const roleOptions = [
-    { value: "caregiver", title: "Caregiver", description: "I care for someone", icon: Users },
-    { value: "care_receiver", title: "Care receiver", description: "I take the medicines", icon: Heart },
-] as const;
-
 export default function LoginPage() {
     const { signIn, signUp } = useSahay();
     const router = useRouter();
@@ -40,12 +33,11 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [name, setName] = useState("");
-    const [role, setRole] = useState<"caregiver" | "care_receiver" | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
 
     const canSignIn = email.trim() && password;
-    const canSignUp = email.trim() && password.length >= 8 && name.trim() && role;
+    const canSignUp = email.trim() && password.length >= 8 && name.trim();
 
     const run = async (action: () => Promise<void>) => {
         setIsLoading(true);
@@ -67,7 +59,7 @@ export default function LoginPage() {
         } else {
             if (!canSignUp || isLoading) return;
             run(() =>
-                signUp({ email: email.trim(), password, name: name.trim(), role: role! }),
+                signUp({ email: email.trim(), password, name: name.trim() }),
             );
         }
     };
@@ -78,11 +70,12 @@ export default function LoginPage() {
     };
 
     return (
-        <main className="min-h-dvh bg-background safe-top safe-bottom">
+        <main className="corners min-h-dvh safe-top safe-bottom">
             <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-10">
-                <h1 className="text-3xl font-semibold">Welcome to Sahay+</h1>
+                <img src="/art/logo.svg" alt="" className="mb-3 h-16 w-16" />
+                <h1 className="text-3xl font-extrabold">Welcome to Sahay+</h1>
                 <p className="mb-8 mt-1 text-lg text-muted-foreground">
-                    {mode === "signin" ? "Sign in to continue" : "Create your account"}
+                    {mode === "signin" ? "Sign in to continue" : "Create your caregiver account"}
                 </p>
 
                 <form
@@ -109,36 +102,10 @@ export default function LoginPage() {
                                 />
                             </div>
 
-                            <div role="group" aria-labelledby="role-label">
-                                <p id="role-label" className="mb-2 text-lg font-medium">
-                                    How will you use Sahay+?
-                                </p>
-                                <div className="grid grid-cols-2 gap-3">
-                                    {roleOptions.map(({ value, title, description, icon: Icon }) => (
-                                        <button
-                                            key={value}
-                                            type="button"
-                                            onClick={() => setRole(value)}
-                                            aria-pressed={role === value}
-                                            className={cn(
-                                                "rounded-xl border bg-card p-4 text-left transition-colors touch-manipulation hover:bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                                role === value
-                                                    ? "border-primary ring-1 ring-primary"
-                                                    : "border-border",
-                                            )}
-                                        >
-                                            <Icon
-                                                className={cn(
-                                                    "mb-2 h-6 w-6",
-                                                    role === value ? "text-primary" : "text-muted-foreground",
-                                                )}
-                                            />
-                                            <span className="block text-lg font-semibold">{title}</span>
-                                            <span className="block text-base text-muted-foreground">{description}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
+                            <p className="text-base text-muted-foreground">
+                                This account is for caregivers. The person taking the medicines
+                                signs up in the Sahay+ Android app.
+                            </p>
                         </>
                     )}
 
@@ -189,7 +156,7 @@ export default function LoginPage() {
                     <button
                         type="submit"
                         disabled={(mode === "signin" ? !canSignIn : !canSignUp) || isLoading}
-                        className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-lg font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-accent disabled:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-lg font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
                         {isLoading && <Loader2 className="w-5 h-5 animate-spin" />}
                         {mode === "signin" ? "Sign in" : "Create account"}
