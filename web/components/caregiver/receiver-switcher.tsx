@@ -29,7 +29,7 @@ export function ReceiverSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-secondary"
+        className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-secondary"
         aria-label={`${label}. Switch care receiver`}
       >
         {label}
