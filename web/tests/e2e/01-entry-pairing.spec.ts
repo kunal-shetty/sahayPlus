@@ -79,14 +79,28 @@ test.describe('Phase 1: Entry & Care Pairing Flow', () => {
     await expect(page).toHaveURL(/\/(onboarding|caregiver|care-code|dashboard)/, { timeout: 10000 });
   });
 
-  test('Step 4: should display senior care code on /care-code for care receiver', async ({ page }) => {
+  test('Step 4: should send a care receiver to the Android app', async ({ page }) => {
     await injectSession(page, 'care_receiver');
-    await page.goto('/care-code');
-    await page.waitForLoadState('networkidle');
+    for (const path of ['/', '/care-code', '/dashboard', '/caregiver/analytics']) {
+      await page.goto(path);
+      await expect(page).toHaveURL('/get-app', { timeout: 10000 });
+    }
+    await expect(page.getByRole('heading', { name: 'Open Sahay+ on your phone' })).toBeVisible();
+  });
 
-    // Confirm heading and senior care code display
-    await expect(page.getByRole('heading', { name: 'Care Code' })).toBeVisible();
-    await expect(page.getByText(/Your Care Code/i)).toBeVisible();
+  test('Step 4b: should only create caregiver accounts', async ({ page }) => {
+    let sent: any;
+    await page.route(/\/api\/auth\/register/, async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({ status: 201, contentType: 'application/json', body: '{"user":{}}' });
+    });
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Create an account/ }).click();
+    await page.getByLabel('Your name').fill('Anita Patel');
+    await page.getByLabel('Email').fill('anita@sahay.app');
+    await page.getByLabel('Password', { exact: true }).fill('correct-horse');
+    await page.getByRole('button', { name: /^Create account$/ }).click();
+    await expect.poll(() => sent?.role).toBe('caregiver');
   });
 
   test('Step 5: should allow caregiver to link with senior using 6-character care code', async ({ page }) => {
