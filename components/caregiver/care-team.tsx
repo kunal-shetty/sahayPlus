@@ -10,9 +10,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Crown, UserCheck, UserMinus, Users, Clock, Loader2, Copy, Check } from "lucide-react";
+import { Check, ChevronRight, Copy, UserMinus } from "lucide-react";
 import { useSahay } from "@/lib/sahay-context";
 import { api, type CareTeamMember } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { card, copyText, dangerButton, iconButton, quietButton } from "@/components/caregiver/ui";
 
 /** Loads the care team for a circle; re-fetches when `reload` is called. */
 export function useCareTeam(relationshipId?: string) {
@@ -52,18 +54,21 @@ export function PendingRequestsBanner() {
     return (
         <button
             onClick={() => router.push("/caregiver/roles#care-team")}
-            className="w-full mb-6 p-4 rounded-2xl border-2 border-sahay-pending/40 bg-sahay-pending/10
-                 flex items-center gap-3 text-left hover:border-sahay-pending transition-colors"
+            className="mb-6 flex w-full items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/5 p-4 text-left transition-colors hover:bg-warning/10"
         >
-            <Clock className="w-5 h-5 text-sahay-pending shrink-0" />
-            <span className="text-foreground">
-                <strong>{pending.map((p) => p.name).join(", ")}</strong>{" "}
-                {pending.length === 1 ? "wants" : "want"} to join the care team. Tap to review.
+            <span>
+                <span className="font-semibold">{pending.map((p) => p.name).join(", ")}</span>{" "}
+                {pending.length === 1 ? "wants" : "want"} to join the care team
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold">
+                Review
+                <ChevronRight className="h-4 w-4" />
             </span>
         </button>
     );
 }
 
+/** Who helps, with approvals and changes for the primary caregiver. */
 export function CareTeam() {
     const { user, canManage, data, refreshProfile } = useSahay();
     const router = useRouter();
@@ -74,7 +79,7 @@ export function CareTeam() {
     const [copied, setCopied] = useState(false);
     const [pendingConfirm, setPendingConfirm] = useState<{ message: string; run: () => void } | null>(null);
 
-    const receiverName = data.careReceiver?.name || "them";
+    const receiverName = data.careReceiver?.name || "your care receiver";
     const careCode = data.careReceiver?.careCode;
     const active = members.filter((m) => m.status === "active");
     const pending = members.filter((m) => m.status === "pending");
@@ -88,7 +93,7 @@ export function CareTeam() {
             await reload();
             await after?.();
         } catch (err: any) {
-            setActionError(err.message || "That didn't work. Please try again.");
+            setActionError(err.message || "That did not work. Please try again.");
         } finally {
             setBusy(null);
         }
@@ -100,133 +105,115 @@ export function CareTeam() {
     };
 
     const copyCode = async () => {
-        if (!careCode) return;
-        await navigator.clipboard.writeText(careCode);
+        if (!careCode || !(await copyText(careCode))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
 
     return (
-        <section id="care-team" className="mb-8">
-            <div className="flex items-center gap-2 mb-1">
-                <Users className="w-5 h-5 text-muted-foreground" />
-                <h2 className="text-lg font-medium text-foreground">Care team</h2>
-            </div>
-            <p className="text-muted-foreground mb-4">
-                Everyone who helps care for {receiverName}.
+        <section id="care-team" className={cn(card, "p-6")}>
+            <h2 className="text-lg font-semibold">Care team</h2>
+            <p className="mb-4 text-sm text-muted-foreground">
                 {canManage
-                    ? " As the primary caregiver you approve new caregivers and manage medicines."
-                    : " The primary caregiver manages medicines and approves new caregivers."}
+                    ? "As the primary caregiver you manage medicines and approve new caregivers"
+                    : "The primary caregiver manages medicines and approves new caregivers"}
             </p>
 
             {canManage && careCode && (
-                <div className="mb-4 p-4 rounded-xl border-2 border-border bg-card flex items-center justify-between gap-3">
+                <div className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-secondary p-4">
                     <div>
                         <p className="text-sm text-muted-foreground">
                             To add a caregiver, share {receiverName}&apos;s care code
                         </p>
-                        <p className="text-2xl font-mono font-bold tracking-[0.3em] text-foreground">{careCode}</p>
+                        <p className="font-mono text-xl font-semibold tracking-wider">{careCode}</p>
                     </div>
                     <button
                         onClick={copyCode}
-                        className="p-3 rounded-xl bg-secondary hover:bg-secondary/80"
-                        aria-label="Copy care code"
+                        className={cn(iconButton, "hover:bg-card")}
+                        aria-label={copied ? "Care code copied" : "Copy care code"}
                     >
-                        {copied ? <Check className="w-5 h-5 text-sahay-success" /> : <Copy className="w-5 h-5" />}
+                        {copied ? <Check className="h-5 w-5 text-success" /> : <Copy className="h-5 w-5" />}
                     </button>
                 </div>
             )}
 
             {loading && members.length === 0 && (
-                <div className="flex items-center gap-2 text-muted-foreground">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Loading care team…
-                </div>
+                <p className="text-muted-foreground">Loading care team</p>
             )}
             {(error || actionError) && (
-                <p role="alert" className="mb-3 text-destructive font-medium">
+                <p role="alert" className="mb-3 font-medium text-destructive">
                     {actionError || error}
                 </p>
             )}
 
             {canManage && pending.length > 0 && (
-                <div className="mb-4 space-y-3">
-                    <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-                        Waiting for your approval
-                    </p>
-                    {pending.map((m) => (
-                        <div
-                            key={m.user_id}
-                            className="p-4 rounded-xl border-2 border-sahay-pending/40 bg-sahay-pending/10"
-                        >
-                            <p className="text-lg font-medium text-foreground">{m.name}</p>
-                            {m.email && <p className="text-muted-foreground text-sm mb-3">{m.email}</p>}
-                            <div className="flex gap-2">
-                                <button
-                                    disabled={busy !== null}
-                                    onClick={() =>
-                                        act(`approve:${m.user_id}`, () =>
-                                            api.careRelationships.approveMember(relId!, m.user_id),
-                                        )
-                                    }
-                                    className="flex-1 py-2.5 rounded-xl bg-sahay-sage text-white font-medium flex items-center justify-center gap-2 disabled:opacity-50"
-                                >
-                                    {busy === `approve:${m.user_id}` ? (
-                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                    ) : (
-                                        <UserCheck className="w-4 h-4" />
-                                    )}
-                                    Approve
-                                </button>
-                                <button
-                                    disabled={busy !== null}
-                                    onClick={() =>
-                                        act(`decline:${m.user_id}`, () =>
-                                            api.careRelationships.removeMember(relId!, m.user_id),
-                                        )
-                                    }
-                                    className="flex-1 py-2.5 rounded-xl bg-secondary text-foreground font-medium disabled:opacity-50"
-                                >
-                                    Decline
-                                </button>
-                            </div>
-                        </div>
-                    ))}
+                <div className="mb-4">
+                    <h3 className="mb-2 text-sm font-medium">Waiting for your approval</h3>
+                    <ul className="space-y-2">
+                        {pending.map((m) => (
+                            <li
+                                key={m.user_id}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4"
+                            >
+                                <div>
+                                    <p className="font-semibold">{m.name}</p>
+                                    {m.email && <p className="text-sm text-muted-foreground">{m.email}</p>}
+                                </div>
+                                <div className="flex gap-2">
+                                    <button
+                                        disabled={busy !== null}
+                                        onClick={() =>
+                                            act(`decline:${m.user_id}`, () =>
+                                                api.careRelationships.removeMember(relId!, m.user_id),
+                                            )
+                                        }
+                                        className={quietButton}
+                                    >
+                                        Decline
+                                    </button>
+                                    <button
+                                        disabled={busy !== null}
+                                        onClick={() =>
+                                            act(`approve:${m.user_id}`, () =>
+                                                api.careRelationships.approveMember(relId!, m.user_id),
+                                            )
+                                        }
+                                        className={quietButton}
+                                    >
+                                        <Check className="h-4 w-4" />
+                                        {busy === `approve:${m.user_id}` ? "Approving" : "Approve"}
+                                    </button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
             )}
 
-            <div className="space-y-3">
+            <ul className="divide-y divide-border">
                 {active.map((m) => {
                     const isMe = m.user_id === user?.id;
                     const isPrimary = m.member_role === "primary";
                     return (
-                        <div
-                            key={m.user_id}
-                            className="p-4 rounded-xl border-2 border-border bg-card flex items-center justify-between gap-3"
-                        >
+                        <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                             <div>
-                                <p className="text-lg font-medium text-foreground flex items-center gap-2">
+                                <p className="font-semibold">
                                     {m.name}
-                                    {isMe && <span className="text-sm text-muted-foreground">(you)</span>}
+                                    {isMe && <span className="font-normal text-muted-foreground"> (you)</span>}
                                 </p>
-                                <p className="text-sm text-muted-foreground flex items-center gap-1">
-                                    {isPrimary ? (
-                                        <>
-                                            <Crown className="w-3.5 h-3.5 text-sahay-pending" /> Primary caregiver
-                                        </>
-                                    ) : (
-                                        "Caregiver"
-                                    )}
+                                <p className="text-sm text-muted-foreground">
+                                    {isPrimary ? "Primary caregiver" : "Caregiver"}
                                 </p>
                             </div>
 
-                            <div className="flex gap-2">
+                            <div className="flex items-center gap-1">
                                 {canManage && !isPrimary && (
                                     <>
                                         <button
                                             disabled={busy !== null}
                                             onClick={() =>
                                                 confirmThen(
-                                                    `Make ${m.name} the primary caregiver? You'll become a regular caregiver.`,
+                                                    `Make ${m.name} the primary caregiver? You will become a regular caregiver.`,
                                                     () =>
                                                         act(
                                                             `primary:${m.user_id}`,
@@ -235,7 +222,7 @@ export function CareTeam() {
                                                         ),
                                                 )
                                             }
-                                            className="px-3 py-2 rounded-lg bg-secondary text-sm font-medium disabled:opacity-50"
+                                            className={quietButton}
                                         >
                                             Make primary
                                         </button>
@@ -248,10 +235,11 @@ export function CareTeam() {
                                                     ),
                                                 )
                                             }
-                                            className="p-2 rounded-lg bg-secondary text-destructive disabled:opacity-50"
+                                            className={iconButton}
+                                            title="Remove"
                                             aria-label={`Remove ${m.name}`}
                                         >
-                                            <UserMinus className="w-4 h-4" />
+                                            <UserMinus className="h-4 w-4" />
                                         </button>
                                     </>
                                 )}
@@ -260,7 +248,7 @@ export function CareTeam() {
                                         disabled={busy !== null}
                                         onClick={() =>
                                             confirmThen(
-                                                `Leave ${receiverName}'s care team? You'll need approval to rejoin.`,
+                                                `Leave ${receiverName}'s care team? You will need approval to rejoin.`,
                                                 () =>
                                                     act(
                                                         "leave",
@@ -272,24 +260,24 @@ export function CareTeam() {
                                                     ),
                                             )
                                         }
-                                        className="px-3 py-2 rounded-lg bg-secondary text-sm font-medium text-destructive disabled:opacity-50"
+                                        className={quietButton}
                                     >
                                         Leave
                                     </button>
                                 )}
                             </div>
-                        </div>
+                        </li>
                     );
                 })}
-            </div>
+            </ul>
 
             {pendingConfirm && (
                 <div
                     role="alertdialog"
                     aria-label="Confirm"
-                    className="mt-4 p-4 rounded-xl border-2 border-destructive/40 bg-destructive/5"
+                    className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
                 >
-                    <p className="text-foreground mb-3">{pendingConfirm.message}</p>
+                    <p className="mb-3">{pendingConfirm.message}</p>
                     <div className="flex gap-2">
                         <button
                             onClick={() => {
@@ -297,14 +285,11 @@ export function CareTeam() {
                                 setPendingConfirm(null);
                                 run();
                             }}
-                            className="flex-1 py-2.5 rounded-xl bg-destructive text-white font-medium"
+                            className={dangerButton}
                         >
                             Yes, continue
                         </button>
-                        <button
-                            onClick={() => setPendingConfirm(null)}
-                            className="flex-1 py-2.5 rounded-xl bg-secondary text-foreground font-medium"
-                        >
+                        <button onClick={() => setPendingConfirm(null)} className={quietButton}>
                             Cancel
                         </button>
                     </div>
