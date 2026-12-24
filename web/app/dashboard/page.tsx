@@ -60,7 +60,7 @@ export default function DashboardPage() {
   } = useSahay();
 
   const router = useRouter();
-  const isAllowed = useRoleGuard("caregiver");
+  const isAllowed = useRoleGuard();
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingMed, setEditingMed] = useState<Medication | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -127,6 +127,18 @@ export default function DashboardPage() {
       stopCaregiverEmergencySiren();
     };
   }, [activeHelpEvent, isSirenMuted]);
+
+  // The phone asked "Are you okay?" and nobody has answered since.
+  const isSafetyCheckUnanswered = useMemo(() => {
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const latest = data.timeline
+      .filter((e) => e.type === "safety_check_escalated" || e.type === "safety_check_dismissed")
+      .reduce<(typeof data.timeline)[number] | null>(
+        (last, e) => (!last || e.timestamp > last.timestamp ? e : last),
+        null,
+      );
+    return latest?.type === "safety_check_escalated" && new Date(latest.timestamp).getTime() > dayAgo;
+  }, [data.timeline]);
 
   // Hydrate acknowledged overdue meds from localStorage
   useEffect(() => {
@@ -242,10 +254,10 @@ export default function DashboardPage() {
   return (
     <CaregiverLayout>
       <div className="mx-auto max-w-6xl p-4 md:p-8">
-        <header className="mb-8 flex items-start justify-between gap-4">
+        <header className="mb-8 flex min-h-44 items-start justify-between gap-4 rounded-2xl bg-[url(/art/hero.svg)] bg-cover bg-center p-5 md:p-7">
           <div>
-            <h1 className="text-2xl font-semibold md:text-3xl">{receiverName}</h1>
-            <p className="mt-1 text-muted-foreground">
+            <h1 className="text-2xl font-extrabold md:text-4xl">{receiverName}</h1>
+            <p className="mt-1 font-medium text-foreground">
               {new Date().toLocaleDateString("en-IN", {
                 weekday: "long",
                 day: "numeric",
@@ -270,7 +282,7 @@ export default function DashboardPage() {
             <button
               onClick={() => setShowSettings(true)}
               aria-label="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               <Settings className="h-5 w-5" />
             </button>
@@ -299,7 +311,7 @@ export default function DashboardPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => router.push("/caregiver/emergency")}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-destructive transition-colors hover:bg-white/90"
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-destructive transition-colors hover:bg-white/90"
                 >
                   <Phone className="h-4 w-4" />
                   Call
@@ -329,7 +341,7 @@ export default function DashboardPage() {
             </section>
           )}
 
-          {data.safetyCheck.status === "escalating" && (
+          {isSafetyCheckUnanswered && (
             <section
               role="alert"
               className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground md:flex-row md:items-center md:justify-between"
@@ -344,7 +356,7 @@ export default function DashboardPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => router.push("/caregiver/emergency")}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-destructive transition-colors hover:bg-white/90"
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-destructive transition-colors hover:bg-white/90"
                 >
                   <Phone className="h-4 w-4" />
                   Call now
@@ -527,11 +539,16 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          <aside className="space-y-8">
-            <section>
+          <aside className="space-y-4">
+            <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="mb-2 font-semibold">Morning check-in</h2>
               {todayWellness ? (
                 <>
+                  <img
+                    src={`/art/face-${todayWellness.level === "great" ? "great" : todayWellness.level === "okay" ? "okay" : "low"}.svg`}
+                    alt=""
+                    className="mb-2 h-14 w-14"
+                  />
                   <p
                     className={cn(
                       "text-xl font-semibold",
@@ -565,11 +582,11 @@ export default function DashboardPage() {
               </button>
             </section>
 
-            <section className="border-t border-border pt-6">
+            <section className="rounded-2xl border border-border bg-card p-5">
               <CareConfidence />
             </section>
 
-            <section className="border-t border-border pt-6">
+            <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="mb-2 font-semibold">This week</h2>
               <ul className="space-y-2 text-sm leading-relaxed">
                 {getHumanInsights().map((insight) => (
@@ -581,7 +598,7 @@ export default function DashboardPage() {
               </button>
             </section>
 
-            <section className="flex items-center justify-between gap-4 border-t border-border pt-6">
+            <section className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5">
               <div>
                 <h2 className="font-semibold">Record by voice</h2>
                 <p className="text-sm text-muted-foreground">
@@ -592,7 +609,7 @@ export default function DashboardPage() {
             </section>
 
             {data.timeline.length > 0 && (
-              <section className="border-t border-border pt-6">
+              <section className="rounded-2xl border border-border bg-card p-5">
                 <h2 className="mb-2 font-semibold">Recent activity</h2>
                 <ul className="space-y-2 text-sm">
                   {data.timeline.slice(0, 5).map((event) => (
