@@ -28,7 +28,8 @@ export interface SlotDelayMetric {
 export interface HabitPatternAnalysis {
   slots: Record<"morning" | "afternoon" | "evening", SlotDelayMetric>;
   proactiveRecommendations: string[];
-  overallStabilityScore: number; // 0-100
+  /** 0-100, or null when no doses were recorded in the window. */
+  overallStabilityScore: number | null; // 0-100
 }
 
 /**
@@ -107,7 +108,7 @@ export function getOverdueMeds(
 }
 
 /**
- * Module 4.8: Analyzes dose timing patterns over rolling windows (7-day or 30-day),
+ * Analyzes dose timing patterns over rolling windows (7-day or 30-day),
  * computes slot-specific delay metrics, and generates proactive schedule recommendations.
  */
 export function computeHabitPatternInsights(
@@ -220,7 +221,7 @@ export function computeHabitPatternInsights(
     const target = slots[key];
     const count = raw.delays.length;
 
-    target.avgDelayMinutes = count > 0 ? Math.round(raw.delays.reduce((a, b) => a + b, 0) / count) : 8;
+    target.avgDelayMinutes = count > 0 ? Math.round(raw.delays.reduce((a, b) => a + b, 0) / count) : 0;
     target.delayedCount = raw.delays.filter((d) => d > 15).length;
 
     const effectiveTotal = Math.max(target.totalScheduled, target.totalTaken, 1);
@@ -237,9 +238,10 @@ export function computeHabitPatternInsights(
   });
 
   // 4. Generate Proactive Recommendations
+  const hasIntakes = Object.values(slots).some((s) => s.totalTaken > 0);
   const proactiveRecommendations: string[] = [];
 
-  // Evening delay pattern detection (Module 4.8 specification)
+  // Evening delay pattern detection
   if (slots.evening.severeDelayCount >= 2 || slots.evening.avgDelayMinutes >= 45 || slots.evening.status === "needs_attention") {
     proactiveRecommendations.push(
       "Evening doses are often delayed by 45+ minutes. Consider shifting the schedule from 9:00 PM to 8:15 PM."
@@ -252,7 +254,7 @@ export function computeHabitPatternInsights(
 
   if (slots.morning.consistencyRate >= 85) {
     proactiveRecommendations.push(
-      "Morning medication routine is running reliably on time with 85%+ adherence consistency."
+      "Morning doses are on time at least 85% of the time."
     );
   } else if (slots.morning.status === "needs_attention") {
     proactiveRecommendations.push(
@@ -268,15 +270,19 @@ export function computeHabitPatternInsights(
 
   if (proactiveRecommendations.length === 0) {
     proactiveRecommendations.push(
-      "Overall medication routines are running stably with consistent dose confirmations across all slots."
+      hasIntakes
+        ? "No timing problems found this week."
+        : "No doses recorded this week yet. Suggestions appear once there is a pattern to look at."
     );
   }
 
   // 5. Compute overall stability score (0-100)
-  const avgConsistency = Math.round(
-    (slots.morning.consistencyRate + slots.afternoon.consistencyRate + slots.evening.consistencyRate) / 3
-  );
-  const overallStabilityScore = Math.max(0, Math.min(100, avgConsistency > 0 ? avgConsistency : 88));
+  const activeSlots = Object.values(slots).filter((s) => s.totalScheduled > 0);
+  const overallStabilityScore = hasIntakes
+    ? Math.round(
+        activeSlots.reduce((sum, s) => sum + s.consistencyRate, 0) / Math.max(activeSlots.length, 1)
+      )
+    : null;
 
   return {
     slots,
