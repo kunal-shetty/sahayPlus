@@ -198,7 +198,7 @@ test.describe('Human-Like Exploratory QA Testing: Caregiver Persona', () => {
     await humanClick(submitBtn);
     await page.waitForTimeout(600);
 
-    // 2. Navigate to Pharmacist Panel (Module 12)
+    // 2. Navigate to Pharmacist Panel
     await page.goto('/caregiver/pharmacist');
     await page.waitForLoadState('networkidle');
 
@@ -212,7 +212,7 @@ test.describe('Human-Like Exploratory QA Testing: Caregiver Persona', () => {
     // Human clicks "Copy Text" button to copy pre-formatted WhatsApp refill message
     const copyBtn = page.getByRole('button', { name: /Copy Text/i });
     await humanClick(copyBtn);
-    await expect(page.getByText(/Copied!/i)).toBeVisible({ timeout: 3000 });
+    await expect(page.getByText(/Copied/i)).toBeVisible({ timeout: 3000 });
 
     errorMonitor.stop();
     if (errorMonitor.errors.length > 0) {
@@ -226,7 +226,7 @@ test.describe('Human-Like Exploratory QA Testing: Caregiver Persona', () => {
     await setupMockApi(page, 'caregiver');
     await injectSession(page, 'caregiver');
 
-    // 1. Navigate to Analytics (Module 8)
+    // 1. Navigate to Analytics
     await page.goto('/caregiver/analytics');
     await page.waitForLoadState('networkidle');
 
@@ -240,14 +240,14 @@ test.describe('Human-Like Exploratory QA Testing: Caregiver Persona', () => {
     await expect(page.getByRole('heading', { name: /Proactive Schedule Recommendations/i })).toBeVisible();
     await expect(page.getByText(/Generated from rolling 7-day intake timestamps/i)).toBeVisible();
 
-    // 2. Navigate to Temporary Care Handover (Module 11)
+    // 2. Navigate to Temporary Care Handover
     await page.goto('/caregiver/roles');
     await page.waitForLoadState('networkidle');
 
     await expect(page.getByRole('heading', { name: 'Care Roles' })).toBeVisible();
 
-    // Click "Initiate Temporary Handover" to open form
-    const initiateBtn = page.getByRole('button', { name: /Initiate Temporary Handover/i });
+    // Click "Start a handover" to open form
+    const initiateBtn = page.getByRole('button', { name: /Start a handover/i });
     await humanClick(initiateBtn);
 
     // Enter secondary caregiver details with human typing
@@ -263,8 +263,8 @@ test.describe('Human-Like Exploratory QA Testing: Caregiver Persona', () => {
     await page.waitForTimeout(600);
 
     // Verify Active Handover state with claim/invite code
-    await expect(page.getByText(/Transferred to: Sister Priya/i)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/Caregiver Claim \/ Invite Code/i)).toBeVisible();
+    await expect(page.getByText(/Handed to Sister Priya/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Care code', { exact: true })).toBeVisible();
 
     // Human clicks "Resume Full Care (End Handover)" to restore primary caregiver authority
     const endHandoverBtn = page.getByRole('button', { name: /Resume Full Care \(End Handover\)/i });
@@ -272,7 +272,7 @@ test.describe('Human-Like Exploratory QA Testing: Caregiver Persona', () => {
     await page.waitForTimeout(600);
 
     // Verify return to initial state with Initiate button visible
-    await expect(page.getByRole('button', { name: /Initiate Temporary Handover/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /Start a handover/i })).toBeVisible({ timeout: 10000 });
 
     errorMonitor.stop();
     if (errorMonitor.errors.length > 0) {
