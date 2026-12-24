@@ -97,7 +97,7 @@ test.describe('Phase 1: Entry & Care Pairing Flow', () => {
 
     // Caregiver sees link input
     await expect(page.getByRole('heading', { name: 'Link to Care Receiver' })).toBeVisible();
-    const codeInput = page.getByPlaceholder(/Enter 6-char code/i);
+    const codeInput = page.getByPlaceholder(/6-character code/i);
     await expect(codeInput).toBeVisible();
 
     // Fill 6-character care code
