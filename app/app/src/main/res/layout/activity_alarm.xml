@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/corners">
+    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout style="@style/Page" android:gravity="center">
+            <ImageView android:layout_width="190dp" android:layout_height="190dp" android:importantForAccessibility="no" android:src="@drawable/art_medicine" />
+            <TextView android:id="@+id/time" style="@style/T.H1" android:gravity="center" android:textColor="@color/main" android:layout_marginTop="12dp" />
+            <TextView style="@style/T.Mute" android:text="Time for your medicine" android:gravity="center" android:textSize="19sp" />
+            <TextView android:id="@+id/name" style="@style/T.Big" android:gravity="center" android:layout_marginTop="14dp" />
+            <TextView android:id="@+id/dosage" style="@style/T" android:gravity="center" android:textSize="21sp" android:layout_marginTop="4dp" />
+            <TextView android:id="@+id/about" style="@style/T.Mute" android:gravity="center" android:textSize="19sp" android:layout_marginTop="6dp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/took" style="@style/Btn.Big" android:text="I took it" app:icon="@drawable/ic_check" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/snooze" style="@style/Btn.SoftBig" android:text="Remind me in 10 minutes" app:icon="@drawable/ic_clock" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/dismiss" style="@style/Btn.Text" android:text="Not now" android:layout_gravity="center" android:layout_marginTop="4dp" />
+    </LinearLayout>
+</LinearLayout>
