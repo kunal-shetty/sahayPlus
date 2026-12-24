@@ -381,11 +381,28 @@ create table if not exists public.notifications (
   title      varchar(200)      not null,
   body       text,
   created_at timestamptz       not null default now(),
-  sent_at    timestamptz
+  sent_at    timestamptz,
+  dedupe_key  text
 );
 
 create index if not exists notifications_user_idx
   on public.notifications (user_id, created_at desc);
+-- The same missed dose, reported by several phones, is only saved once.
+create unique index if not exists notifications_dedupe_idx
+  on public.notifications (user_id, dedupe_key);
+
+-- 15. push_devices
+-- One row per phone or browser. `address` is the Firebase token or the web push
+-- endpoint; it belongs to whoever signed in there last.
+create table if not exists public.push_devices (
+  id          uuid        primary key default gen_random_uuid(),
+  user_id     uuid        not null references public.users(id) on delete cascade,
+  kind        text        not null check (kind in ('android', 'web')),
+  address     text        not null unique,
+  keys        jsonb,      -- web push only: { p256dh, auth }
+  updated_at  timestamptz not null default now()
+);
+create index if not exists push_devices_user_idx on public.push_devices (user_id);
 
 -- =============================================================================
 -- ROW-LEVEL SECURITY
@@ -410,6 +427,7 @@ alter table public.pharmacist_contacts  enable row level security;
 alter table public.handovers            enable row level security;
 alter table public.safety_checks        enable row level security;
 alter table public.notifications        enable row level security;
+alter table public.push_devices         enable row level security; -- no policies: only the API uses it
 
 -- users: each user can read & update their own row
 drop policy if exists "users self read"   on public.users;
