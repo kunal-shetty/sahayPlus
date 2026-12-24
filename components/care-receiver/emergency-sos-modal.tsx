@@ -2,45 +2,60 @@
 
 /**
  * @file emergency-sos-modal.tsx
- * @description Module 6: Emergency SOS & Two-Stage Grace Countdown Modal.
- *
- * Provides a 10-second grace window (STAGE_1_10_second_GRACE_WINDOW) with 48pt bold numerals,
- * pulsating audio heartbeat, screen wake-lock, and a prominent "Cancel (False Alarm)" abort button.
- * If uncancelled, escalates to STAGE_2_DISPATCH with GPS coordinates, continuous caregiver siren,
- * and high-priority database broadcast.
+ * @description Emergency SOS. Counts down ten seconds, with a sound and the
+ * screen kept on, so an accidental press can be cancelled. Then it alerts the
+ * caregiver's app and sends the phone's location if it is available. It does
+ * not call the emergency services.
  */
 
 import { useState, useEffect, useRef } from "react";
-import { motion } from "motion/react";
-import { ShieldAlert, Phone, X, MapPin, Radio } from "lucide-react";
+import { Phone } from "lucide-react";
 import { playHeartbeatPulse, stopHeartbeatPulse } from "@/lib/audio-chime";
+import type { HelpDelivery } from "@/lib/sahay-context";
 import { EMERGENCY_NUMBER } from "@/lib/utils";
+
+interface PhoneLocation {
+  latitude: number;
+  longitude: number;
+}
 
 interface EmergencySosModalProps {
   isOpen: boolean;
   onCancel: () => void;
   /** Fired the moment the countdown ends — the alert must not wait on GPS. */
   onDispatch: () => void;
-  /** Fired afterwards if the phone's location becomes available. */
-  onLocation?: (location: { latitude: number; longitude: number }) => void;
+  /** Whether the alert has reached the server; the screen only claims what it says. */
+  delivery: HelpDelivery;
+  /** Fired once the alert is sent and the location is known. Resolves to true if it was sent. */
+  onLocation?: (location: PhoneLocation) => Promise<boolean>;
   /** "I am safe now" after dispatch — resolves the alert, not just closes the modal. */
   onSafe?: () => void;
   primaryContactName?: string;
   primaryContactPhone?: string;
 }
 
+const DELIVERY_TITLE: Record<HelpDelivery, string> = {
+  idle: "Sending the alert",
+  sending: "Sending the alert",
+  sent: "Your caregiver has been alerted",
+  failed: "The alert has not been sent yet",
+  not_linked: "The alert could not be sent",
+};
+
 export function EmergencySosModal({
   isOpen,
   onCancel,
   onDispatch,
+  delivery,
   onLocation,
   onSafe,
-  primaryContactName = "Primary Caregiver",
+  primaryContactName = "your caregiver",
   primaryContactPhone = EMERGENCY_NUMBER,
 }: EmergencySosModalProps) {
   const [secondsLeft, setSecondsLeft] = useState(10);
   const [stage, setStage] = useState<"grace" | "dispatched">("grace");
-  const [locationStr, setLocationStr] = useState<string | null>(null);
+  const [locationStatus, setLocationStatus] = useState<"waiting" | "sent" | "unavailable">("waiting");
+  const [location, setLocation] = useState<PhoneLocation | null>(null);
   const wakeLockRef = useRef<any>(null);
   const isAbortedRef = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -81,13 +96,14 @@ export function EmergencySosModal({
       }
       setSecondsLeft(10);
       setStage("grace");
-      setLocationStr(null);
+      setLocationStatus("waiting");
       stopHeartbeatPulse();
       return;
     }
 
     isAbortedRef.current = false;
     alertResolvedRef.current = false;
+    setLocation(null);
     setSecondsLeft(10);
     setStage("grace");
 
@@ -133,6 +149,13 @@ export function EmergencySosModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, stage, secondsLeft]);
 
+  // The location follows the alert, even if this window was closed meanwhile.
+  useEffect(() => {
+    if (!location || delivery !== "sent" || alertResolvedRef.current) return;
+    setLocation(null);
+    void onLocation?.(location).then((ok) => setLocationStatus(ok ? "sent" : "unavailable"));
+  }, [location, delivery, onLocation]);
+
   const triggerDispatch = () => {
     if (isAbortedRef.current) return;
     stopHeartbeatPulse();
@@ -146,18 +169,18 @@ export function EmergencySosModal({
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           if (alertResolvedRef.current) return;
-          const loc = {
+          setLocation({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
-          };
-          setLocationStr(`${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`);
-          onLocation?.(loc);
+          });
         },
         () => {
-          setLocationStr("Location unavailable");
+          setLocationStatus("unavailable");
         },
         { timeout: 10000, enableHighAccuracy: true },
       );
+    } else {
+      setLocationStatus("unavailable");
     }
   };
 
@@ -187,109 +210,100 @@ export function EmergencySosModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+      aria-labelledby="sos-title"
+      className="fixed inset-0 z-[110] overflow-y-auto bg-black/80"
     >
-      <div className="w-full max-w-lg bg-card border-4 border-rose-600 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6">
-        {stage === "grace" ? (
-          <>
-            {/* Stage 1: Grace Countdown Window */}
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-black uppercase tracking-widest border border-rose-500/30">
-                <Radio className="w-3.5 h-3.5 animate-pulse" />
-                <span>Emergency SOS Triggered</span>
+      <div className="flex min-h-full items-center justify-center p-4">
+        <div className="w-full max-w-lg space-y-6 rounded-2xl border-2 border-destructive bg-card p-6 text-center text-foreground sm:p-8">
+          {stage === "grace" ? (
+            <>
+              <div className="space-y-2">
+                <p className="text-lg font-semibold text-destructive">Emergency SOS triggered</p>
+                <h2 id="sos-title" className="text-2xl font-semibold sm:text-3xl">
+                  Sending emergency alert in
+                </h2>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground">
-                Sending Emergency Alert In
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Alert will dispatch to your family caregiver and emergency services
-              </p>
-            </div>
 
-            {/* 48pt Bold Numerals Countdown Display */}
-            <div className="relative flex items-center justify-center my-6">
-              <motion.div
-                key={secondsLeft}
-                initial={{ scale: 1.25, opacity: 0.8 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 0.3 }}
-                className="w-36 h-36 sm:w-44 sm:h-44 rounded-full border-8 border-rose-600/30 flex items-center justify-center bg-rose-500/10 shadow-inner"
+              <p
+                role="timer"
+                className="text-8xl font-semibold leading-none tabular-nums text-destructive"
               >
-                <span className="text-6xl sm:text-7xl font-black text-rose-600 dark:text-rose-400 font-mono tracking-tighter">
-                  {secondsLeft}s
-                </span>
-              </motion.div>
-              <div className="absolute inset-0 rounded-full border-2 border-rose-500/50 animate-ping pointer-events-none" />
-            </div>
+                {secondsLeft}
+              </p>
 
-            <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-              Press cancel if you touched this by mistake
-            </p>
+              <p className="text-lg text-muted-foreground">
+                This alerts your caregiver. It does not call {EMERGENCY_NUMBER}.
+              </p>
 
-            {/* Abort Button: Prominent "Cancel (False Alarm)" with high contrast & generous padding */}
-            <div className="pt-2">
               <button
                 type="button"
                 onClick={handleAbort}
-                className="w-full py-5 px-6 rounded-2xl bg-secondary hover:bg-secondary/80 text-foreground border-4 border-border text-lg sm:text-xl font-bold flex items-center justify-center gap-3 transition-all active:scale-[0.98] shadow-lg touch-manipulation focus:outline-none focus:ring-4 focus:ring-primary/50 cursor-pointer"
+                className="min-h-16 w-full rounded-xl border-2 border-border bg-secondary px-6 py-4 text-xl font-semibold transition-colors touch-manipulation hover:bg-accent outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <X className="w-6 h-6 text-foreground" strokeWidth={3} />
-                <span>Cancel (False Alarm)</span>
+                Cancel (false alarm)
               </button>
-            </div>
-          </>
-        ) : (
-          <>
-            {/* Stage 2: Dispatched State */}
-            <div className="space-y-3">
-              <div className="w-20 h-20 rounded-full bg-rose-600 text-white flex items-center justify-center mx-auto shadow-xl animate-bounce">
-                <ShieldAlert className="w-10 h-10" />
+            </>
+          ) : (
+            <>
+              <div className="space-y-3" role="status">
+                <h2 id="sos-title" className="text-2xl font-semibold sm:text-3xl">
+                  {DELIVERY_TITLE[delivery]}
+                </h2>
+                <p className="text-lg text-muted-foreground">
+                  {delivery === "failed"
+                    ? "Still trying to send it. Please call someone now."
+                    : delivery === "not_linked"
+                      ? "No caregiver is linked to this phone. Please call someone now."
+                      : delivery !== "sent"
+                        ? "This should only take a moment."
+                        : locationStatus === "sent"
+                    ? "Your location was sent too."
+                    : locationStatus === "unavailable"
+                      ? "Your location could not be sent."
+                      : "Finding your location to send it too."}
+                </p>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400">
-                Help Alert Dispatched!
-              </h2>
-              <p className="text-base text-foreground font-medium">
-                Your caregiver has been alerted. Your location will be sent if your phone allows it.
-              </p>
-              {locationStr && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-secondary rounded-full text-xs text-muted-foreground">
-                  <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                  <span>GPS: {locationStr}</span>
-                </div>
-              )}
-            </div>
 
-            {/* One-Tap Direct Emergency Call */}
-            <div className="space-y-3 pt-2">
-              <a
-                href={`tel:${primaryContactPhone}`}
-                className="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-bold flex items-center justify-center gap-3 transition-all shadow-lg active:scale-95 touch-manipulation"
-              >
-                <Phone className="w-6 h-6 animate-pulse" />
-                <span>Call {primaryContactName}</span>
-              </a>
-
-              <button
-                type="button"
-                onClick={() => {
-                  alertResolvedRef.current = true;
-                  handleAbort();
-                  onSafe?.();
-                }}
-                className="w-full py-3 px-6 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:bg-secondary transition-all cursor-pointer"
-              >
-                I am safe now
-              </button>
-              <button
-                type="button"
-                onClick={handleAbort}
-                className="w-full py-3 px-6 rounded-xl text-sm font-semibold text-muted-foreground hover:bg-secondary transition-all cursor-pointer"
-              >
-                Close (keep alert on)
-              </button>
-            </div>
-          </>
-        )}
+              <div className="space-y-3">
+                <a
+                  href={`tel:${primaryContactPhone}`}
+                  className="flex min-h-16 w-full items-center justify-center gap-3 rounded-xl bg-primary px-6 py-4 text-xl font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Phone className="h-6 w-6 shrink-0" />
+                  Call {primaryContactName}
+                </a>
+                {(delivery === "failed" || delivery === "not_linked") &&
+                  primaryContactPhone !== EMERGENCY_NUMBER && (
+                    <a
+                      href={`tel:${EMERGENCY_NUMBER}`}
+                      className="flex min-h-16 w-full items-center justify-center gap-3 rounded-xl border-2 border-destructive px-6 py-4 text-xl font-semibold text-destructive transition-colors touch-manipulation hover:bg-destructive/10 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Phone className="h-6 w-6 shrink-0" />
+                      Call {EMERGENCY_NUMBER}
+                    </a>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    alertResolvedRef.current = true;
+                    handleAbort();
+                    onSafe?.();
+                  }}
+                  className="min-h-14 w-full rounded-xl border border-border px-6 py-3 text-lg font-semibold transition-colors touch-manipulation hover:bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  I am safe now
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAbort}
+                  className="min-h-14 w-full rounded-xl px-6 py-3 text-lg font-medium text-muted-foreground transition-colors touch-manipulation hover:bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {delivery === "not_linked" ? "Close" : "Close (keep alert on)"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
