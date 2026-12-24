@@ -1,11 +1,20 @@
-import { NextRequest } from "next/server";
-import { recordDose } from "@/lib/server-doses";
+import { NextRequest, NextResponse } from "next/server";
+import { recordDose } from "@/lib/record";
+import { errorResponse, requireRowInCircle } from "@/lib/server-auth";
 
-// POST /api/medications/:id/take — Mark medication as taken (anyone in the care circle)
+// POST /api/medications/:id/take — anyone in the care circle
 export async function POST(
     req: NextRequest,
     { params }: { params: Promise<{ id: string }> },
 ) {
-    const { id } = await params;
-    return recordDose(req, id, true);
+    try {
+        const { id } = await params;
+        const who = await requireRowInCircle(req, "medications", id);
+        const body = await req.json().catch(() => ({}));
+        const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : null;
+        const log = await recordDose(who, id, true, { note });
+        return NextResponse.json({ message: "Medication marked as taken", log }, { status: 201 });
+    } catch (error) {
+        return errorResponse(error, "Failed to mark medication as taken");
+    }
 }
