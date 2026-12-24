@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { refreshPhones } from "@/lib/push";
 import { errorResponse, HttpError, requireCircle } from "@/lib/server-auth";
 
 const VALID_TIMES = ["morning", "afternoon", "evening"];
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
             pharmacist_note,
         } = body;
 
-        await requireCircle(req, care_relationship_id, { manage: true });
+        const { user, relationship } = await requireCircle(req, care_relationship_id, { manage: true });
 
         if (!name || !dosage || !time_of_day) {
             throw new HttpError(400, "Missing required fields: name, dosage, time_of_day");
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
             .select()
             .single();
         if (error) throw error;
+        await refreshPhones(relationship, user.id);
 
         return NextResponse.json(
             { message: "Medication added", medication: data },
