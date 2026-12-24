@@ -9,7 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const buttonBase =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed";
+  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors disabled:cursor-not-allowed";
 
 /** The one main action of a view. */
 export const primaryButton = `${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-secondary disabled:text-muted-foreground`;
@@ -18,7 +18,7 @@ export const quietButton = `${buttonBase} border border-border bg-card hover:bg-
 export const dangerButton = `${buttonBase} bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:bg-secondary disabled:text-muted-foreground`;
 /** Icon-only: always give it an aria-label. */
 export const iconButton =
-  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground";
+  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground";
 export const linkButton = "text-sm font-medium text-primary hover:underline";
 
 export const field =
