@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">sahayPlus</string>
+    <string name="app_name">Sahay+</string>
+    <string name="speak">Say \"I took it\"</string>
 </resources>
