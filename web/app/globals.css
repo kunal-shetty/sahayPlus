@@ -4,24 +4,24 @@
 @custom-variant dark (&:is(.dark *, .dark));
 
 /*
- * Neutral grey surfaces, one green accent, and three semantic colours
+ * Warm cream surfaces, one deep green, the pastels of the phone app, and three semantic colours
  * (success, warning, destructive) that are only used when they mean something.
  * Text on every filled colour reaches 4.5:1.
  */
 :root {
-  --background: oklch(0.982 0.002 110);
-  --foreground: oklch(0.22 0.006 160);
-  --card: oklch(1 0 0);
+  --background: #fffbf5;
+  --foreground: #17403f;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.46 0.085 168);
+  --primary: #1b6b5f;
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.955 0.003 130);
+  --secondary: #e6f2ea;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.955 0.003 130);
-  --muted-foreground: oklch(0.48 0.008 160);
-  --accent: oklch(0.94 0.005 140);
+  --muted: #e6f2ea;
+  --muted-foreground: #48605f;
+  --accent: #ddf3d8;
   --accent-foreground: var(--foreground);
   --success: oklch(0.49 0.1 155);
   --success-foreground: oklch(0.99 0 0);
@@ -29,37 +29,15 @@
   --warning-foreground: oklch(0.99 0 0);
   --destructive: oklch(0.52 0.19 27);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.905 0.004 130);
-  --input: oklch(0.905 0.004 130);
-  --ring: oklch(0.46 0.085 168);
-  --radius: 0.75rem;
-}
-
-/* The care receiver's night mode (9 PM to 6 AM, or chosen in settings). */
-.dark {
-  --background: oklch(0.18 0.004 160);
-  --foreground: oklch(0.94 0.004 130);
-  --card: oklch(0.22 0.005 160);
-  --card-foreground: var(--foreground);
-  --popover: oklch(0.22 0.005 160);
-  --popover-foreground: var(--foreground);
-  --primary: oklch(0.76 0.1 168);
-  --primary-foreground: oklch(0.2 0.03 168);
-  --secondary: oklch(0.28 0.006 160);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.28 0.006 160);
-  --muted-foreground: oklch(0.72 0.008 150);
-  --accent: oklch(0.31 0.007 160);
-  --accent-foreground: var(--foreground);
-  --success: oklch(0.77 0.12 155);
-  --success-foreground: oklch(0.2 0.03 155);
-  --warning: oklch(0.81 0.11 75);
-  --warning-foreground: oklch(0.22 0.04 75);
-  --destructive: oklch(0.7 0.16 25);
-  --destructive-foreground: oklch(0.18 0.04 25);
-  --border: oklch(0.33 0.006 160);
-  --input: oklch(0.33 0.006 160);
-  --ring: oklch(0.76 0.1 168);
+  --border: #f0e9dd;
+  --input: #e2dacb;
+  --ring: #1b6b5f;
+  --radius: 1rem;
+  /* Pastels, for icon tiles and quiet panels */
+  --mint: #ddf3d8;
+  --lilac: #e9e1fd;
+  --sky: #dcebfb;
+  --sun: #ffefc0;
 }
 
 @theme inline {
@@ -88,11 +66,15 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-mint: var(--mint);
+  --color-lilac: var(--lilac);
+  --color-sky: var(--sky);
+  --color-sun: var(--sun);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 2px);
-  --radius-2xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -132,6 +114,35 @@ html {
 .animate-countdown {
   transform-origin: left;
   animation: countdown 5s linear forwards;
+}
+
+/* Coloured corners, behind the screens from before the dashboard */
+.corners {
+  background:
+    url("/art/corner-sun.svg") left top / 190px no-repeat,
+    url("/art/corner-mint.svg") right top / 180px no-repeat,
+    url("/art/corner-leaves.svg") right bottom / 130px no-repeat,
+    url("/art/corner-lilac.svg") left bottom / 240px no-repeat,
+    var(--background);
+}
+
+.art-float {
+  animation: art-float 5s ease-in-out infinite alternate;
+}
+
+@keyframes art-float {
+  from {
+    transform: translateY(-6px);
+  }
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art-float {
+    animation: none;
+  }
 }
 
 .safe-top {
