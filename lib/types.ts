@@ -845,6 +845,13 @@ export function generateId(): string {
 /**
  * Mapping of TimeOfDay keys to human-readable display labels.
  */
+export const foodInstructionLabels: Record<FoodInstruction, string> = {
+  before_meal: 'Before meal',
+  with_meal: 'With food',
+  after_meal: 'After meal',
+  anytime: 'Any time',
+}
+
 export const timeOfDayLabels: Record<TimeOfDay, string> = {
   morning: 'Morning',
   afternoon: 'Afternoon',
@@ -884,4 +891,33 @@ export function formatTime12h(time: string | Date | null | undefined): string {
   const suffix = h >= 12 ? 'PM' : 'AM'
   const hh = ((h + 11) % 12) + 1
   return `${hh}:${String(m).padStart(2, '0')} ${suffix}`
+}
+
+/** One plain sentence for a timeline event, for lists and logs. */
+export function describeEvent(event: TimelineEvent): string {
+  const med = event.medicationName || 'Medicine'
+  switch (event.type) {
+    case 'medication_taken': return `${med} taken`
+    case 'medication_skipped': return `${med} skipped`
+    case 'dose_changed': return `${med} dose changed`
+    case 'medication_added': return `${med} added`
+    case 'medication_removed': return `${med} removed`
+    case 'refill_noted': return `Refill noted for ${event.medicationName || 'a medicine'}`
+    case 'note_added': return event.note || 'Note added'
+    case 'check_in':
+    case 'fine_check_in': return 'Checked in'
+    case 'day_closed': return event.note || 'Day closed'
+    case 'wellness_logged': return 'Morning check-in recorded'
+    case 'emergency_contact': return 'Emergency contact used'
+    case 'voice_confirmed': return `${med} confirmed by voice`
+    case 'message_sent': return 'Message sent'
+    case 'safety_check_triggered': return 'Safety check started'
+    case 'safety_check_dismissed': return 'Confirmed they are okay'
+    case 'safety_check_escalated': return 'No answer to the safety check'
+    case 'help_requested': return event.note || 'Asked for help'
+    case 'handover_started': return 'Handover started'
+    case 'handover_ended': return 'Handover ended'
+    case 'routine_changed': return 'Routine changed'
+    default: return 'Activity recorded'
+  }
 }
