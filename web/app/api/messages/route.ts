@@ -5,7 +5,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { clampInt, errorResponse, HttpError, requireCircle } from "@/lib/server-auth";
+import { sendMessage } from "@/lib/record";
+import { clampInt, errorResponse, requireCircle } from "@/lib/server-auth";
 
 /** GET /api/messages?care_relationship_id=…&limit=…&offset=… */
 export async function GET(req: NextRequest) {
@@ -53,23 +54,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     try {
         const body = await req.json().catch(() => ({}));
-        const { care_relationship_id, text } = body;
-        const { user } = await requireCircle(req, care_relationship_id);
-
-        if (typeof text !== "string" || !text.trim()) {
-            throw new HttpError(400, "Message text is required");
-        }
-
-        const { data, error } = await supabase
-            .from("messages")
-            .insert({
-                care_relationship_id,
-                from_user_id: user.id,
-                text: text.trim().slice(0, 2000),
-            })
-            .select()
-            .single();
-        if (error) throw error;
+        const who = await requireCircle(req, body.care_relationship_id);
+        const data = await sendMessage(who, { text: body.text });
 
         return NextResponse.json({ message: "Message sent", data }, { status: 201 });
     } catch (error) {
