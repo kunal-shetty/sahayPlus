@@ -17,6 +17,8 @@ test.describe('Phase 3: Senior Daily Living & Intake Flow', () => {
   });
 
   test('Step 1: should display dose alarm with uploaded medication photograph and hands-free voice detection', async ({ page }) => {
+    // The alarm only shows for three hours after a dose is due (1 PM here).
+    await page.clock.install({ time: new Date(new Date().setHours(13, 20, 0, 0)) });
     await page.goto('/care-receiver');
     await page.waitForLoadState('networkidle');
 
