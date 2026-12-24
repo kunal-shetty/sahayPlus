@@ -1,0 +1,8 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page" android:gravity="center">
+        <ImageView android:layout_width="88dp" android:layout_height="88dp" android:importantForAccessibility="no" android:src="@drawable/logo" />
+        <ProgressBar android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:indeterminateTint="@color/main" />
+        <TextView style="@style/T.Mute" android:text="Loading today…" android:gravity="center" android:layout_marginTop="12dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/out" style="@style/Btn.Text" android:text="Sign out" android:layout_marginTop="24dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
