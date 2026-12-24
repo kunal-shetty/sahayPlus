@@ -9,6 +9,6 @@ export default function CaregiverLayoutWrapper({
   children: React.ReactNode;
 }) {
   // Every /caregiver/* page is caregiver-only; others are redirected home.
-  const allowed = useRoleGuard("caregiver");
+  const allowed = useRoleGuard();
   return <CaregiverLayout>{allowed ? children : null}</CaregiverLayout>;
 }
