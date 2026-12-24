@@ -10,31 +10,28 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { useSahay } from "@/lib/sahay-context";
 import {
   type Medication,
   getCurrentTimeOfDay,
   timeOfDayLabels,
+  foodInstructionLabels,
   formatTime12h,
 } from "@/lib/types";
 import {
   Link2,
   Heart,
   Check,
-  Clock,
   Sun,
+  SunMoon,
   Cloud,
   Moon,
   Settings,
   Phone,
-  ArrowLeftRight,
+  LogOut,
   Mic,
-  Info,
   ShieldAlert,
   Bell,
-  Camera,
-  ShieldCheck,
   MessageCircle,
 } from "lucide-react";
 import { MorningWellnessCard } from "@/components/care-receiver/morning-wellness-card";
@@ -44,7 +41,7 @@ import { SafetyCheckPrompt } from "@/components/care-receiver/safety-check-promp
 import { EmergencySosModal } from "@/components/care-receiver/emergency-sos-modal";
 import { IntakeAlarmModal } from "@/components/care-receiver/intake-alarm-modal";
 import { VoiceIntakeModal } from "@/components/care-receiver/voice-intake-modal";
-import { PillVisualizer, PillBadge } from "@/components/pill-visualizer";
+import { PillBadge, PillIcon } from "@/components/pill-visualizer";
 import { getLocalMedMeta, stripAllMeta } from "@/lib/medication-meta";
 import {
   playMedicineChime,
@@ -94,8 +91,8 @@ export default function CareReceiverPage() {
     markMedicationTaken,
     logout,
     triggerSafetyCheck,
-    completeDailyCheckIn,
     requestHelp,
+    helpDelivery,
     resolveHelpRequest,
     reportOverdueDose,
     dismissChangeIndicator,
@@ -128,7 +125,6 @@ export default function CareReceiverPage() {
   const [showMessages, setShowMessages] = useState(false);
   const [showEmergency, setShowEmergency] = useState(false);
   const [showSosModal, setShowSosModal] = useState(false);
-  const [isListening, setIsListening] = useState(false);
   const [helpRequestedAt, setHelpRequestedAt] = useState<string | null>(null);
   const [selectedMedId, setSelectedMedId] = useState<string | null>(null);
 
@@ -169,12 +165,28 @@ export default function CareReceiverPage() {
   }, []);
 
   /**
+   * True while SOS or the "Are you okay?" check is on screen. Both live in the
+   * home layout, so no other view may replace it until they are closed.
+   */
+  const isUrgentOpen = showSosModal || data.safetyCheck.status === "pending_check";
+
+  /** Stop an alarm that is already ringing; the scheduler raises it again afterwards. */
+  useEffect(() => {
+    if (!isUrgentOpen || !alarmMedication) return;
+    stopMedicineChime();
+    setIsTestAlarm(false);
+    setIsAlarmOverdue(false);
+    setAlarmMedication(null);
+  }, [isUrgentOpen, alarmMedication]);
+
+  /**
    * Active Background Scheduler:
    * Checks every 10 seconds if any untaken medication has reached or passed
    * its scheduled dose time.
    */
   useEffect(() => {
     if (alarmMedication) return; // Alarm is already ringing
+    if (isUrgentOpen) return; // Runs again as soon as SOS or the safety check closes
 
     const checkSchedule = () => {
       const now = new Date();
@@ -245,7 +257,7 @@ export default function CareReceiverPage() {
     checkSchedule();
     const interval = setInterval(checkSchedule, 10000);
     return () => clearInterval(interval);
-  }, [data.medications, alarmMedication, snoozedMeds, dismissedMeds, isAlarmSoundMuted, reportOverdueDose]);
+  }, [data.medications, alarmMedication, isUrgentOpen, snoozedMeds, dismissedMeds, isAlarmSoundMuted, reportOverdueDose]);
 
   /** User confirms taking the alarm dose */
   const handleAlarmTookIt = () => {
@@ -350,6 +362,18 @@ export default function CareReceiverPage() {
     }
   }, [data.timeline, helpRequestedAt]);
 
+  const isHelpUnsent =
+    helpDelivery === "sending" || helpDelivery === "failed" || helpDelivery === "not_linked";
+  const isHelpActive = !!helpRequestedAt || isHelpUnsent;
+  const helpStatus =
+    helpDelivery === "failed"
+      ? "Not sent yet, still trying. Please call."
+      : helpDelivery === "not_linked"
+        ? "Not sent, no caregiver is linked. Please call."
+        : helpDelivery === "sending"
+          ? "Sending to your caregiver"
+          : "Sent to your caregiver";
+
   const handleRequestHelp = () => {
     setShowSosModal(true);
   };
@@ -357,16 +381,13 @@ export default function CareReceiverPage() {
   /** Called by the SOS modal as soon as the countdown ends. */
   const handleSosDispatch = () => {
     requestHelp();
-    setHelpRequestedAt(new Date().toISOString());
   };
 
   /** Called later, if/when the phone's location becomes available. */
-  const handleSosLocation = (location: { latitude: number; longitude: number }) => {
-    const { latitude, longitude } = location;
+  const handleSosLocation = ({ latitude, longitude }: { latitude: number; longitude: number }) =>
     sendMessage(
-      `📍 My location: https://maps.google.com/?q=${latitude.toFixed(5)},${longitude.toFixed(5)}`,
+      `My location: https://maps.google.com/?q=${latitude.toFixed(5)},${longitude.toFixed(5)}`,
     );
-  };
 
   const handleDismissHelp = () => {
     setHelpRequestedAt(null);
@@ -489,7 +510,7 @@ export default function CareReceiverPage() {
   }
 
   /** Full-Screen Medication Alarm View */
-  if (alarmMedication) {
+  if (alarmMedication && !isUrgentOpen) {
     return (
       <IntakeAlarmModal
         medication={alarmMedication}
@@ -511,140 +532,107 @@ export default function CareReceiverPage() {
     );
   }
 
-  if (showMessages) {
-    return <QuickMessages onClose={() => setShowMessages(false)} />;
+  if (showMessages && !isUrgentOpen) {
+    return <QuickMessages isNight={isNight} dueMedication={activeMed} onClose={() => setShowMessages(false)} />;
   }
 
-  if (showEmergency) {
-    return <EmergencyCall onClose={() => setShowEmergency(false)} />;
+  if (showEmergency && !isUrgentOpen) {
+    return <EmergencyCall isNight={isNight} onClose={() => setShowEmergency(false)} />;
   }
 
-  /** Render settings overlay for appearance and account management. */
-  if (showSettings) {
+  /** Settings: appearance, care code and sign out. */
+  if (showSettings && !isUrgentOpen) {
     return (
-      <main className={cn("h-dvh max-h-screen overflow-hidden flex flex-col bg-background text-foreground p-4 sm:p-6", isNight && "dark")}>
-        <div className="flex-1 flex flex-col items-center justify-center max-w-md mx-auto w-full">
-          <div className="w-20 h-20 rounded-full bg-sahay-sage-light flex items-center justify-center mb-6">
-            <Heart className="w-10 h-10 text-sahay-sage" strokeWidth={1.5} />
+      <main className={cn("min-h-dvh bg-background text-foreground", isNight && "dark")}>
+        <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6 sm:px-6">
+          <h1 className="mb-6 text-2xl font-semibold">Settings</h1>
+
+          <h2 id="appearance-label" className="mb-2 text-lg font-semibold">
+            Appearance
+          </h2>
+          <div role="group" aria-labelledby="appearance-label" className="grid grid-cols-3 gap-2">
+            {themeOptions.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => updateTheme(value)}
+                aria-pressed={theme === value}
+                className={cn(
+                  "flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border bg-card text-lg font-medium transition-colors touch-manipulation hover:bg-secondary",
+                  focusRing,
+                  theme === value ? "border-primary ring-1 ring-primary" : "border-border",
+                )}
+              >
+                <Icon className={cn("h-6 w-6", theme === value ? "text-primary" : "text-muted-foreground")} />
+                {label}
+              </button>
+            ))}
           </div>
-          <h1 className="text-2xl font-semibold text-foreground mb-2 text-center">
-            Sahay+
-          </h1>
-          <p className="text-lg text-muted-foreground text-center mb-8">
-            Gentle medication care
+          <p className="mt-2 text-base text-muted-foreground">
+            Auto is dark from 9 PM to 6 AM.
           </p>
 
-          <div className="w-full space-y-3">
-            <div className="w-full">
-              <p className="text-sm font-medium text-muted-foreground mb-2 text-center uppercase tracking-wider">
-                Appearance
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {(["light", "auto", "dark"] as const).map((opt) => {
-                  const active = theme === opt;
-                  const Icon =
-                    opt === "light" ? Sun : opt === "dark" ? Moon : Cloud;
-                  const label =
-                    opt === "light"
-                      ? "Light"
-                      : opt === "dark"
-                        ? "Dark"
-                        : "Auto";
-                  return (
-                    <button
-                      key={opt}
-                      onClick={() => updateTheme(opt)}
-                      className={`py-4 px-3 rounded-xl text-base font-medium flex flex-col items-center gap-2
-                                  transition-all active:scale-[0.97] touch-manipulation
-                                  focus:outline-none focus:ring-2 focus:ring-sahay-sage
-                                  ${
-                                    active
-                                      ? "bg-primary text-primary-foreground"
-                                      : "bg-secondary text-foreground"
-                                  }`}
-                    >
-                      <Icon className="w-5 h-5" strokeWidth={1.5} />
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-              {theme === "auto" && (
-                <p className="text-xs text-muted-foreground text-center mt-2">
-                  Auto: dark between 9pm and 6am
-                </p>
-              )}
-            </div>
-
-            {SHOW_DEMO_TOOLS && (
-            <>
-            <button
-              onClick={handleTestAlarm}
-              className="w-full py-4 px-6 bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xl font-semibold
-                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation flex items-center justify-center gap-3
-                       focus:outline-none focus:ring-2 focus:ring-amber-500"
-            >
-              <Bell className="w-6 h-6 text-amber-500" />
-              Test Medicine Alarm & Chime
+          <div className="mt-8 space-y-3">
+            <button type="button" onClick={() => router.push("/care-code")} className={settingsButton}>
+              <Link2 className="h-6 w-6 shrink-0 text-muted-foreground" />
+              Share my care code
             </button>
-
             <button
-              onClick={() => {
-                setShowSettings(false);
-                unlockAudioContext();
-                setShowVoiceModal(true);
-              }}
-              className="w-full py-4 px-6 bg-primary/10 border border-primary/20 text-primary text-xl font-semibold
-                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation flex items-center justify-center gap-3
-                       focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              <Mic className="w-6 h-6" />
-              Test Voice Intake ("I took my Dolo")
-            </button>
-
-            <button
-              onClick={() => {
-                triggerSafetyCheck("manual");
-                setShowSettings(false);
-              }}
-              className="w-full py-4 px-6 bg-secondary text-foreground text-xl font-medium
-                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation flex items-center justify-center gap-3
-                       focus:outline-none focus:ring-2 focus:ring-sahay-sage"
-            >
-              <Heart className="w-6 h-6 text-sahay-sage" />
-              Simulate Safety Check
-            </button>
-            </>
-            )}
-
-            <button
-              onClick={() => router.push("/care-code")}
-              className="w-full py-4 px-6 bg-secondary text-foreground text-xl font-medium
-                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation flex items-center justify-center gap-3
-                       focus:outline-none focus:ring-2 focus:ring-sahay-sage"
-            >
-              <Link2 className="w-6 h-6 text-sahay-blue" />
-              Add a family member (my care code)
-            </button>
-
-            <button
+              type="button"
               onClick={() => {
                 logout();
                 router.push("/login");
               }}
-              className="w-full py-4 px-6 bg-secondary text-foreground text-xl font-medium
-                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation flex items-center justify-center gap-3
-                       focus:outline-none focus:ring-2 focus:ring-sahay-sage"
+              className={settingsButton}
             >
-              <ArrowLeftRight className="w-6 h-6" />
-              Sign Out
+              <LogOut className="h-6 w-6 shrink-0 text-muted-foreground" />
+              Sign out
             </button>
+          </div>
 
+          {SHOW_DEMO_TOOLS && (
+            <section className="mt-8 border-t border-border pt-6">
+              <h2 className="mb-3 text-base text-muted-foreground">Demo tools</h2>
+              <div className="space-y-3">
+                <button type="button" onClick={handleTestAlarm} className={settingsButton}>
+                  <Bell className="h-6 w-6 shrink-0 text-muted-foreground" />
+                  Test the medicine alarm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettings(false);
+                    unlockAudioContext();
+                    setShowVoiceModal(true);
+                  }}
+                  className={settingsButton}
+                >
+                  <Mic className="h-6 w-6 shrink-0 text-muted-foreground" />
+                  Test voice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerSafetyCheck("manual");
+                    setShowSettings(false);
+                  }}
+                  className={settingsButton}
+                >
+                  <Heart className="h-6 w-6 shrink-0 text-muted-foreground" />
+                  Simulate a safety check
+                </button>
+              </div>
+            </section>
+          )}
+
+          <div className="mt-auto pt-8">
             <button
+              type="button"
               onClick={() => setShowSettings(false)}
-              className="w-full py-4 px-6 bg-primary text-primary-foreground text-xl font-semibold
-                       rounded-2xl transition-all active:scale-[0.97] touch-manipulation
-                       focus:outline-none focus:ring-2 focus:ring-sahay-sage"
+              className={cn(
+                "w-full rounded-xl bg-primary px-6 py-4 text-xl font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90",
+                focusRing,
+              )}
             >
               Go back
             </button>
@@ -655,485 +643,351 @@ export default function CareReceiverPage() {
   }
 
   /** Confirmation screen shown immediately after marking a med as taken. */
-  if (showUndo && confirmedMed) {
+  if (showUndo && confirmedMed && !isUrgentOpen) {
     return (
-      <main className={cn("h-dvh max-h-screen overflow-hidden flex flex-col bg-background text-foreground p-4 sm:p-6", isNight && "dark")}>
-        <div className="flex-1 flex flex-col items-center justify-center max-w-md mx-auto w-full">
-          <div className="w-24 h-24 rounded-full bg-sahay-success/20 flex items-center justify-center mb-8 animate-in zoom-in duration-300">
-            <Check className="w-12 h-12 text-sahay-success" strokeWidth={2} />
-          </div>
-
-          <h1 className="text-3xl font-semibold text-foreground mb-3 text-center text-balance">
-            Noted. Take care.
-          </h1>
-          <p className="text-xl text-muted-foreground text-center mb-8">
+      <main
+        className={cn(
+          "flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-center text-foreground",
+          isNight && "dark",
+        )}
+      >
+        <div className="w-full max-w-md">
+          <Check className="mx-auto mb-6 h-20 w-20 text-success" />
+          <h1 className="mb-3 text-3xl font-semibold text-balance">Noted. Take care.</h1>
+          <p className="mb-8 text-xl text-muted-foreground">
             {confirmedMed.name} marked as taken
           </p>
 
           <button
+            type="button"
             onClick={handleUndo}
-            className="py-4 px-8 bg-card text-foreground text-lg font-medium
-                     rounded-2xl border-2 border-border transition-all touch-manipulation
-                     focus:outline-none focus:ring-2 focus:ring-sahay-sage"
+            className={cn(
+              "rounded-xl border border-border bg-card px-8 py-4 text-xl font-medium transition-colors touch-manipulation hover:bg-secondary",
+              focusRing,
+            )}
           >
             Undo this
           </button>
 
-          <div className="mt-8 w-full max-w-xs">
-            <div className="h-1 bg-sahay-sage/20 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-sahay-sage animate-shrink-width"
-                style={{ animationDuration: `${UNDO_WINDOW_MS}ms` }}
-              />
-            </div>
+          <div className="mx-auto mt-8 h-1.5 max-w-xs overflow-hidden rounded-full bg-secondary">
+            <div
+              className="h-full bg-primary animate-countdown"
+              style={{ animationDuration: `${UNDO_WINDOW_MS}ms` }}
+            />
           </div>
         </div>
       </main>
     );
   }
 
-  /**
-   * Copy for the finished / not-set-up states. These are rendered *inside* the
-   * main layout below: returning a bare screen here would unmount the check-in,
-   * "I need help" and "Call help" actions, which a care receiver may need at
-   * any moment — emergencies often follow a dose. A formally closed day shares
-   * the same reassuring card, since the pills are equally all recorded.
-   */
   const primaryContact = data.emergencyContacts?.find((c) => c.isPrimary && c.phone);
-  const finishedTitle = "You are all caught up";
-  const finishedMessage = "At this time no medicine is required.";
-
   const doneCount = data.medications.filter((m) => m.taken).length;
-  const TimeIcon = nextMed ? timeIcons[nextMed.timeOfDay] : Check;
   const isFineCheckedIn =
     toLocalDateString(data.lastFineCheckIn) === toLocalDateString();
   const currentHour = new Date().getHours();
   const currentMinute = new Date().getMinutes();
   const isPastLateMorning = currentHour > 9 || (currentHour === 9 && currentMinute >= 30);
   const isLateMorningReminder = !isFineCheckedIn && isPastLateMorning;
+
+  const activeMeta = activeMed ? getLocalMedMeta(activeMed.id, activeMed.name) : null;
+  const activeImage = activeMed?.imageUrl || activeMeta?.imageUrl;
+  const activeColor = activeMed?.color || activeMeta?.color || "yellow";
+  const activeShape = activeMed?.shape || activeMeta?.shape || "oval";
+  const activeExplanation =
+    activeMed?.simpleExplanation ||
+    activeMeta?.simpleExplanation ||
+    stripAllMeta(activeMed?.notes) ||
+    "Take as your doctor told you";
+  const ActiveTimeIcon = (activeMed && timeIcons[activeMed.timeOfDay]) || Sun;
+
+  /*
+   * The middle of the screen scrolls; "I took it" and the help buttons stay
+   * fixed at the bottom, so they are always reachable, also when every
+   * medicine is taken or none are set up yet.
+   */
   return (
     <main
       className={cn(
-        "h-dvh max-h-screen overflow-hidden flex flex-col transition-colors duration-500 bg-background text-foreground",
+        "flex h-dvh flex-col overflow-hidden bg-background text-foreground safe-top safe-bottom",
         isNight && "dark",
       )}
     >
-      <AnimatePresence>
-        {data.lastChangeNotifiedAt && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="bg-primary/10 border-b border-primary/20 overflow-hidden shrink-0"
-          >
-            <div className="px-4 py-1.5 flex items-center justify-between max-w-md mx-auto">
-              <div className="flex items-center gap-2">
-                <Info className="w-4 h-4 text-primary shrink-0" />
-                <span className="text-xs font-medium text-foreground">
-                  Something is a little different today.
-                </span>
-              </div>
-              <button
-                onClick={dismissChangeIndicator}
-                className="text-[11px] font-bold text-primary uppercase tracking-wider px-2 py-0.5 hover:underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {data.lastChangeNotifiedAt && (
+        <div className="shrink-0 border-b border-border bg-secondary">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-1">
+            <p className="text-base font-medium">Your medicines changed today</p>
+            <button
+              type="button"
+              onClick={dismissChangeIndicator}
+              className={cn("h-11 shrink-0 rounded-lg px-3 text-base font-semibold text-primary hover:underline", focusRing)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
-      <header className="px-4 py-2 sm:px-6 sm:py-3 shrink-0">
-        <div className="flex items-center justify-between max-w-md mx-auto">
-          <div>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-none">
-              {getGreeting()}
-            </p>
-            <h1 className="text-lg sm:text-xl font-bold text-foreground leading-tight">
+      <header className="shrink-0 px-4 py-2 sm:py-3">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm text-muted-foreground">{getGreeting()}</p>
+            <h1 className="truncate text-xl font-semibold leading-tight">
               {data.careReceiver?.name || "Your care"}
             </h1>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             {SHOW_DEMO_TOOLS && (
-            <button
-              onClick={handleTestAlarm}
-              className="w-10 h-10 rounded-xl flex items-center justify-center bg-secondary text-foreground hover:bg-secondary/80 border border-border touch-manipulation focus:outline-none focus:ring-2 focus:ring-ring transition-all"
-              aria-label="Test Medicine Reminder"
-              title="Test Medicine Reminder Alarm"
-            >
-              <Bell className="w-4 h-4 text-amber-500" />
-            </button>
+              <button
+                type="button"
+                onClick={handleTestAlarm}
+                className={headerButton}
+                aria-label="Test medicine reminder"
+              >
+                <Bell className="h-5 w-5" />
+              </button>
             )}
             <button
+              type="button"
               onClick={() => setShowSettings(true)}
-              className="w-10 h-10 rounded-xl flex items-center justify-center bg-secondary text-foreground hover:bg-secondary/80 border border-border touch-manipulation focus:outline-none focus:ring-2 focus:ring-ring transition-all"
+              className={headerButton}
               aria-label="Settings"
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="h-5 w-5" />
             </button>
           </div>
         </div>
       </header>
 
-      <div className="flex-1 flex flex-col items-center justify-between px-3 py-1 sm:px-6 sm:py-2 min-h-0 overflow-hidden">
-        <div className="w-full max-w-md flex flex-col h-full justify-between min-h-0">
-          {/* Top section: Alerts & Morning Wellness */}
-          <div className="shrink-0 w-full">
-            {/* Persistent Help Request Status Banner */}
-            <AnimatePresence>
-              {helpRequestedAt && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="w-full p-2.5 mb-2 rounded-xl bg-destructive/10 border-2 border-destructive/30 flex items-center justify-between gap-2 shadow-xs"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-7 h-7 rounded-full bg-destructive flex items-center justify-center text-white shrink-0 animate-pulse">
-                      <ShieldAlert className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-bold text-xs text-destructive leading-tight">Help Alert Active</p>
-                      <p className="text-[10px] text-muted-foreground truncate">Caregiver alerted</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleDismissHelp}
-                    className="px-2.5 py-1 rounded-lg bg-card border border-border text-foreground font-semibold text-[11px] hover:bg-secondary transition-all active:scale-95 shrink-0"
-                  >
-                    I&apos;m okay
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Module 5: Morning Wellness Check-In Card & Gentle Reminder */}
-            <MorningWellnessCard isLateMorningReminder={isLateMorningReminder} />
-          </div>
-
-          {activeMed ? (
-            <div className="flex-1 flex flex-col justify-between min-h-0 my-1">
-              {/* Optional Medication Selector if multiple pending pills exist */}
-              {pendingMeds.length > 1 && (
-                <div className="flex items-center justify-center gap-1.5 overflow-x-auto py-1 px-1 mb-1 max-w-full">
-                  {pendingMeds.map((med) => {
-                    const isSelected = activeMed.id === med.id;
-                    const medMeta = getLocalMedMeta(med.id, med.name);
-                    const hasPhoto = !!(med.imageUrl || medMeta?.imageUrl);
-                    return (
-                      <button
-                        key={med.id}
-                        type="button"
-                        onClick={() => setSelectedMedId(med.id)}
-                        className={cn(
-                          "px-3 py-1 rounded-full text-xs font-bold transition-all border shrink-0 flex items-center gap-1.5 touch-manipulation active:scale-95",
-                          isSelected
-                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                            : "bg-card text-muted-foreground border-border hover:bg-secondary"
-                        )}
-                      >
-                        {hasPhoto && <Camera className="w-3.5 h-3.5 text-amber-500" />}
-                        <span className="truncate max-w-[120px]">{med.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Scheduled slot tag */}
-              <div className="flex items-center justify-center gap-1.5 shrink-0 text-muted-foreground mb-1">
-                {(() => {
-                  const MedTimeIcon = timeIcons[activeMed.timeOfDay] || Sun;
-                  return (
-                    <>
-                      <MedTimeIcon className="w-4 h-4 text-primary" strokeWidth={1.5} />
-                      <span className="text-xs sm:text-sm font-semibold">
-                        {timeOfDayLabels[activeMed.timeOfDay]}
-                        {activeMed.time && ` at ${formatTime12h(activeMed.time)}`}
-                      </span>
-                    </>
-                  );
-                })()}
-              </div>
-
-              {/* Main Next Med Card */}
-              <motion.div
-                className="rounded-2xl sm:rounded-3xl p-3 sm:p-4 border-2 text-center bg-card border-border shadow-md flex-1 flex flex-col items-center justify-center min-h-0 overflow-hidden"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-              >
-                {/* Pill Image or Visual Representation */}
-                {(() => {
-                  const localMeta = getLocalMedMeta(activeMed.id, activeMed.name);
-                  const displayImage = activeMed.imageUrl || localMeta?.imageUrl;
-                  const pillColor = activeMed.color || localMeta?.color || "yellow";
-                  const pillShape = activeMed.shape || localMeta?.shape || "oval";
-                  const cleanNotes = stripAllMeta(activeMed.notes);
-                  const displayExplanation =
-                    activeMed.simpleExplanation ||
-                    localMeta?.simpleExplanation ||
-                    cleanNotes ||
-                    "Take 1 dose with a full glass of water as prescribed.";
-
-                  return (
-                    <div className="flex flex-col items-center justify-center w-full min-h-0">
-                      {displayImage ? (
-                        <div className="flex flex-col items-center shrink min-h-0 mb-1.5">
-                          <div className="h-28 w-28 sm:h-36 sm:w-36 max-h-[20vh] aspect-square rounded-2xl overflow-hidden border-3 border-amber-400/80 shadow-md bg-white shrink flex items-center justify-center">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={displayImage}
-                              alt={activeMed.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <div className="mt-1 shrink-0">
-                            <PillBadge color={pillColor} shape={pillShape} size="sm" />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mb-1.5 shrink min-h-0 flex flex-col items-center justify-center">
-                          <PillVisualizer
-                            color={pillColor}
-                            shape={pillShape}
-                            size="md"
-                            showLabel={true}
-                          />
-                        </div>
-                      )}
-
-                      <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight leading-tight truncate max-w-full">
-                        {activeMed.name}
-                      </h2>
-
-                      {/* Dosage + Meal timing badges grouped on a single row */}
-                      <div className="flex items-center justify-center gap-1.5 my-1 flex-wrap shrink-0">
-                        <div className="px-2.5 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-bold text-xs sm:text-sm">
-                          {activeMed.dosage}
-                        </div>
-                        <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-secondary text-foreground font-semibold text-xs border border-border">
-                          {activeMed?.foodInstruction === "before_meal" && "🍽️ Before Meal"}
-                          {activeMed?.foodInstruction === "with_meal" && "🍲 With Food"}
-                          {(!activeMed?.foodInstruction || activeMed?.foodInstruction === "after_meal") && "☕ After Meal"}
-                          {activeMed?.foodInstruction === "anytime" && "🕒 Anytime"}
-                        </div>
-                      </div>
-
-                      {/* Senior Instructions & Description Section */}
-                      <div className="w-full mt-1 p-2 rounded-xl bg-muted/60 border border-border text-left shrink-0">
-                        <div className="flex items-center gap-1 text-primary font-bold text-[10px] uppercase tracking-wider mb-0.5">
-                          <Info className="w-3 h-3" />
-                          <span>How to take</span>
-                        </div>
-                        <p className="text-xs sm:text-sm font-bold text-foreground leading-snug line-clamp-2">
-                          {displayExplanation}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {activeMed.pharmacistNote && (
-                  <div className="mt-1 pt-1 border-t border-border w-full shrink-0">
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      <span className="font-semibold text-primary">Pharmacist: </span>
-                      {activeMed.pharmacistNote}
-                    </p>
-                  </div>
-                )}
-              </motion.div>
-
-              {/* Action Buttons: "I took it" + Voice */}
-              <div className="flex gap-2 my-1.5 shrink-0 w-full">
-                <motion.button
-                  onClick={handleTookIt}
-                  className="flex-1 py-3.5 sm:py-4 px-6 bg-primary text-primary-foreground text-xl sm:text-2xl font-bold
-                       rounded-2xl flex items-center justify-center gap-2.5 shadow-md touch-manipulation button-interactive
-                       focus:outline-none focus:ring-4 focus:ring-primary/50"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.2 }}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <Check className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={2.5} />
-                  <span>I took it</span>
-                </motion.button>
-
-                <motion.button
-                  onClick={() => {
-                    unlockAudioContext();
-                    setShowVoiceModal(true);
-                  }}
-                  className="w-16 rounded-2xl flex items-center justify-center border-2 border-border bg-card text-primary hover:border-primary/50 hover:bg-primary/5 transition-all shadow-xs active:scale-95 shrink-0"
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.25 }}
-                  aria-label="Voice confirmation"
-                  title="Speak to confirm taking your medication"
-                >
-                  <Mic className="w-6 h-6 sm:w-7 sm:h-7" />
-                </motion.button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col justify-center min-h-0 my-1 overflow-hidden">
-              <div className="rounded-2xl sm:rounded-3xl p-4 sm:p-6 border-2 text-center bg-card border-border shadow-md">
-                <div
-                  className={cn(
-                    "w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-3",
-                    allDone ? "bg-sahay-success/15 text-sahay-success" : "bg-primary/10 text-primary",
-                  )}
-                >
-                  {allDone ? (
-                    <ShieldCheck
-                      className="w-8 h-8"
-                      strokeWidth={2}
-                    />
-                  ) : (
-                    <Heart
-                      className="w-8 h-8"
-                      strokeWidth={1.5}
-                    />
-                  )}
-                </div>
-
-                <h2 className="text-xl sm:text-2xl font-bold mb-1 text-balance text-foreground">
-                  {allDone ? finishedTitle : getGreeting()}
-                </h2>
-                <p className="text-sm sm:text-base text-muted-foreground">
-                  {allDone
-                    ? finishedMessage
-                    : "Your caregiver will set up your medications"}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-1">
+        <div className="mx-auto flex min-h-full w-full max-w-md flex-col">
+          {isHelpActive && (
+            <div
+              role="status"
+              className="mb-2 flex shrink-0 items-center gap-3 rounded-xl border border-destructive bg-card p-3"
+            >
+              <ShieldAlert className="h-6 w-6 shrink-0 text-destructive" />
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold leading-tight text-destructive">
+                  {helpDelivery === "failed" || helpDelivery === "not_linked"
+                    ? "Help alert not sent"
+                    : "Help alert active"}
                 </p>
+                <p className="text-sm text-muted-foreground">{helpStatus}</p>
               </div>
-
-              {allDone && data.medications.length > 0 && (
-                <div className="rounded-2xl p-3 border-2 mt-2 text-left bg-card border-border shadow-xs max-h-[30vh] overflow-y-auto">
-                  <p className="text-xs font-bold uppercase tracking-wider mb-1.5 text-muted-foreground">
-                    Today&apos;s medicines ({doneCount} of {data.medications.length} taken)
-                  </p>
-                  <ul className="divide-y divide-border">
-                    {data.medications.map((med) => (
-                      <li
-                        key={med.id}
-                        className="flex items-center justify-between gap-2 py-1.5"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={cn(
-                              "w-6 h-6 rounded-full flex items-center justify-center shrink-0",
-                              med.taken ? "bg-sahay-success/20 text-sahay-success" : "bg-secondary text-muted-foreground",
-                            )}
-                          >
-                            {med.taken ? (
-                              <Check
-                                className="w-3.5 h-3.5"
-                                strokeWidth={2.5}
-                              />
-                            ) : (
-                              <Clock className="w-3.5 h-3.5" />
-                            )}
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block text-sm font-bold text-foreground truncate">
-                              {med.name}
-                            </span>
-                            <span className="block text-xs text-muted-foreground truncate">
-                              {med.dosage}
-                            </span>
-                          </span>
-                        </span>
-                        {med.taken && (
-                          <button
-                            onClick={() => markMedicationTaken(med.id, false)}
-                            aria-label={`Undo ${med.name}`}
-                            className="shrink-0 py-1 px-2.5 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all touch-manipulation focus:outline-none focus:ring-2 focus:ring-ring"
-                          >
-                            Undo
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={handleDismissHelp}
+                className={cn(
+                  "h-11 shrink-0 rounded-lg border border-border px-4 text-base font-semibold transition-colors touch-manipulation hover:bg-secondary",
+                  focusRing,
+                )}
+              >
+                I&apos;m okay
+              </button>
             </div>
           )}
 
-          {/*
-            Bottom actions: Message, Call help, Emergency SOS.
-            SOS starts the 10-second countdown and alerts the caregiver. While
-            an alert is active, tapping it again never cancels it — it opens the
-            call screen instead. Cancelling is only done via the explicit
-            "I'm okay" button in the banner above.
-          */}
-          <div className="grid grid-cols-3 gap-2 shrink-0 w-full mb-1">
-            <motion.button
-              onClick={() => setShowMessages(true)}
-              aria-label="Message Caregiver"
-              className="py-2.5 px-1.5 border-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all touch-manipulation button-interactive bg-card border-border hover:border-primary/50 text-foreground shadow-xs"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-            >
-              <MessageCircle className="w-5 h-5 text-primary" />
-              <span className="text-xs font-semibold leading-tight">Message</span>
-              <span className="text-[10px] text-muted-foreground leading-tight">Caregiver</span>
-            </motion.button>
+          <MorningWellnessCard isLateMorningReminder={isLateMorningReminder} />
 
-            <motion.button
-              onClick={() => setShowEmergency(true)}
-              aria-label="Call help"
-              className="py-2.5 px-1.5 border-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all touch-manipulation button-interactive bg-card border-border hover:border-emerald-500/50 text-foreground shadow-xs"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-            >
-              <Phone className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-xs font-semibold leading-tight">Call help</span>
-              <span className="text-[10px] text-muted-foreground leading-tight">Family &amp; Dr</span>
-            </motion.button>
-
-            <motion.button
-              onClick={helpRequestedAt ? () => setShowEmergency(true) : handleRequestHelp}
-              aria-label={helpRequestedAt ? "Help is on the way. Call someone" : "Emergency SOS"}
-              title={helpRequestedAt ? "Help is on the way - tap to call someone" : "Emergency SOS - Need help"}
-              className={cn(
-                "py-2.5 px-1.5 border-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all touch-manipulation button-interactive shadow-sm",
-                helpRequestedAt
-                  ? "bg-amber-600 border-amber-500 text-white font-bold ring-2 ring-amber-500/50 animate-pulse"
-                  : "bg-destructive border-destructive text-white hover:bg-destructive/90",
+          {activeMed ? (
+            <>
+              {/* Which of today's remaining medicines to show */}
+              {pendingMeds.length > 1 && (
+                <div className="mb-2 shrink-0 overflow-x-auto p-1 no-scrollbar">
+                  {/* Auto margins rather than justify-center, which would cut off the first item when the row scrolls. */}
+                  <div className="mx-auto flex w-max gap-2">
+                    {pendingMeds.map((med) => {
+                      const isSelected = activeMed.id === med.id;
+                      const medMeta = getLocalMedMeta(med.id, med.name);
+                      return (
+                        <button
+                          key={med.id}
+                          type="button"
+                          onClick={() => setSelectedMedId(med.id)}
+                          aria-pressed={isSelected}
+                          className={cn(
+                            "flex h-12 items-center gap-2 rounded-lg border bg-card px-3 text-base font-medium transition-colors touch-manipulation",
+                            focusRing,
+                            isSelected
+                              ? "border-primary ring-1 ring-primary"
+                              : "border-border text-muted-foreground hover:bg-secondary",
+                          )}
+                        >
+                          <PillIcon
+                            color={med.color || medMeta?.color}
+                            shape={med.shape || medMeta?.shape}
+                            className="w-7"
+                          />
+                          <span className="max-w-36 truncate">{med.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-            >
-              <ShieldAlert className="w-5 h-5 text-white" />
-              <span className="text-xs font-bold leading-tight text-white">
-                {helpRequestedAt ? "Help is coming" : "Emergency SOS"}
-              </span>
-              <span className="text-[10px] text-white/90 leading-tight">
-                {helpRequestedAt ? "Tap to call" : "Need help?"}
-              </span>
-            </motion.button>
-          </div>
+
+              <section className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-border bg-card p-4 text-center">
+                <p className="mb-2 flex items-center gap-2 text-base font-medium text-muted-foreground">
+                  <ActiveTimeIcon className="h-5 w-5" />
+                  {timeOfDayLabels[activeMed.timeOfDay]}
+                  {activeMed.time && ` at ${formatTime12h(activeMed.time)}`}
+                </p>
+
+                {activeImage ? (
+                  <>
+                    <div className="h-32 w-32 overflow-hidden rounded-xl border border-border bg-white sm:h-40 sm:w-40">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={activeImage}
+                        alt={activeMed.name}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <PillBadge color={activeColor} shape={activeShape} className="mt-1" />
+                  </>
+                ) : (
+                  <>
+                    <PillIcon color={activeColor} shape={activeShape} className="w-28" />
+                    <PillBadge color={activeColor} shape={activeShape} />
+                  </>
+                )}
+
+                <h2 className="mt-2 max-w-full text-2xl font-semibold leading-tight break-words">
+                  {activeMed.name}
+                </h2>
+                <p className="mt-1 text-lg text-muted-foreground">
+                  {activeMed.dosage}
+                  {activeMed.foodInstruction && ` · ${foodInstructionLabels[activeMed.foodInstruction]}`}
+                </p>
+                <p className="mt-3 w-full border-t border-border pt-3 text-lg font-medium leading-snug">
+                  {activeExplanation}
+                </p>
+                {activeMed.pharmacistNote && (
+                  <p className="mt-2 w-full text-base text-muted-foreground">
+                    Pharmacist: {activeMed.pharmacistNote}
+                  </p>
+                )}
+              </section>
+            </>
+          ) : (
+            <div className="flex flex-1 flex-col justify-center">
+              <div className="rounded-2xl border border-border bg-card p-6 text-center">
+                {allDone && <Check className="mx-auto mb-3 h-12 w-12 text-success" />}
+                <h2 className="mb-1 text-2xl font-semibold text-balance">
+                  {allDone ? "You are all caught up" : "No medicines yet"}
+                </h2>
+                <p className="text-lg text-muted-foreground">
+                  {allDone
+                    ? "No more medicine to take today."
+                    : "They appear here once your caregiver adds them."}
+                </p>
+              </div>
+
+              {allDone && (
+                <section className="mt-2 rounded-2xl border border-border bg-card px-4 py-3">
+                  <h3 className="text-base font-semibold">
+                    Today&apos;s medicines ({doneCount} of {data.medications.length} taken)
+                  </h3>
+                  <ul className="divide-y divide-border">
+                    {data.medications.map((med) => (
+                      <li key={med.id} className="flex items-center gap-3 py-2">
+                        <Check className="h-5 w-5 shrink-0 text-success" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-base font-semibold">{med.name}</p>
+                          <p className="truncate text-sm text-muted-foreground">{med.dosage}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => markMedicationTaken(med.id, false)}
+                          aria-label={`Undo ${med.name}`}
+                          className={cn(
+                            "h-11 shrink-0 rounded-lg border border-border px-4 text-base font-medium transition-colors touch-manipulation hover:bg-secondary",
+                            focusRing,
+                          )}
+                        >
+                          Undo
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <AnimatePresence>
-        {isNight && (
-          <motion.div
-            className="flex items-center justify-center gap-2 py-1 text-muted-foreground shrink-0"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-          >
-            <Moon className="w-3.5 h-3.5 text-primary" />
-            <span className="text-[10px] font-semibold uppercase tracking-widest">
-              Quiet Night Mode Active
-            </span>
-          </motion.div>
+      <div className="mx-auto w-full max-w-md shrink-0 space-y-2 px-4 py-2">
+        {activeMed && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleTookIt}
+              className={cn(
+                "flex min-h-16 flex-1 items-center justify-center gap-3 rounded-xl bg-primary px-6 text-2xl font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90",
+                focusRing,
+              )}
+            >
+              <Check className="h-7 w-7" />
+              I took it
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioContext();
+                setShowVoiceModal(true);
+              }}
+              className={cn(
+                "flex w-16 shrink-0 items-center justify-center rounded-xl border border-border bg-card transition-colors touch-manipulation hover:bg-secondary",
+                focusRing,
+              )}
+              aria-label="Say which medicine you took"
+            >
+              <Mic className="h-7 w-7 text-primary" />
+            </button>
+          </div>
         )}
-      </AnimatePresence>
+
+        {/*
+          SOS starts the 10-second countdown and alerts the caregiver. While an
+          alert is active, tapping it again never cancels it: it opens the call
+          screen instead. Cancelling is only done with "I'm okay" above.
+        */}
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setShowMessages(true)}
+            aria-label="Message caregiver"
+            className={cn(bottomButton, "border-border bg-card hover:bg-secondary")}
+          >
+            <MessageCircle className="h-6 w-6 shrink-0" />
+            Message
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowEmergency(true)}
+            className={cn(bottomButton, "border-border bg-card hover:bg-secondary")}
+          >
+            <Phone className="h-6 w-6 shrink-0" />
+            Call help
+          </button>
+          <button
+            type="button"
+            onClick={isHelpActive ? () => setShowEmergency(true) : handleRequestHelp}
+            aria-label={isHelpActive ? `${helpStatus}. Call someone` : "Emergency SOS"}
+            className={cn(
+              bottomButton,
+              isHelpActive
+                ? "border-warning bg-warning text-warning-foreground"
+                : "border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90",
+            )}
+          >
+            <ShieldAlert className="h-6 w-6 shrink-0" />
+            {isHelpActive ? "Call someone" : "Emergency SOS"}
+          </button>
+        </div>
+      </div>
+
       <VoiceIntakeModal
         isOpen={showVoiceModal}
         onClose={() => setShowVoiceModal(false)}
@@ -1150,13 +1004,14 @@ export default function CareReceiverPage() {
       />
       <SafetyCheckPrompt />
 
-      {/* Module 6: Emergency SOS & Two-Stage Grace Countdown Modal */}
+      {/* Emergency SOS, with ten seconds to cancel */}
       <EmergencySosModal
         isOpen={showSosModal}
         // Closing the modal never resolves an alert by itself: a false alarm is
         // cancelled before anything is sent, and "I am safe now" uses onSafe.
         onCancel={() => setShowSosModal(false)}
         onDispatch={handleSosDispatch}
+        delivery={helpDelivery}
         onLocation={handleSosLocation}
         onSafe={handleDismissHelp}
         primaryContactName={primaryContact?.name || `Emergency (${EMERGENCY_NUMBER})`}
@@ -1165,3 +1020,14 @@ export default function CareReceiverPage() {
     </main>
   );
 }
+
+const themeOptions = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "auto", label: "Auto", icon: SunMoon },
+  { value: "dark", label: "Dark", icon: Moon },
+] as const;
+
+const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const settingsButton = `flex min-h-14 w-full items-center gap-3 rounded-xl border border-border bg-card px-5 text-left text-lg font-medium transition-colors touch-manipulation hover:bg-secondary ${focusRing}`;
+const headerButton = `flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card transition-colors touch-manipulation hover:bg-secondary ${focusRing}`;
+const bottomButton = `flex min-h-18 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center text-base font-semibold leading-tight transition-colors touch-manipulation ${focusRing}`;
