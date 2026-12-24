@@ -10,16 +10,12 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
 import {
-    Link2,
-    ArrowRight,
-    ArrowLeft,
-    Loader2,
-    Copy,
-    Check,
-    Clock,
-    RefreshCw,
+  ArrowLeft,
+  Loader2,
+  Copy,
+  Check,
+  Clock,
 } from "lucide-react";
 import { useSahay } from "@/lib/sahay-context";
 import { api } from "@/lib/api";
@@ -71,7 +67,7 @@ export default function CareCodePage() {
                 );
             }
         } catch (err: any) {
-            setError(err.message || "Invalid code. Please try again.");
+            setError(err.message || "That code did not work. Check it and try again.");
         } finally {
             setIsLoading(false);
         }
@@ -100,199 +96,136 @@ export default function CareCodePage() {
     };
 
     return (
-        <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-background safe-top safe-bottom">
-            {((isCaregiver && hasCircles) || linkedReceiver) && (
-                <button
-                    onClick={() => router.push(isCaregiver ? "/dashboard" : "/care-receiver")}
-                    className="absolute top-6 left-6 flex items-center gap-2 text-muted-foreground hover:text-foreground"
-                >
-                    <ArrowLeft className="w-5 h-5" /> Back
-                </button>
-            )}
-
-            <motion.div
-                className="text-center mb-10"
-                initial={{ opacity: 0, y: -20 }}
-                animate={{ opacity: 1, y: 0 }}
-            >
-                <motion.div
-                    className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-sahay-blue/10 mb-6"
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: "spring", delay: 0.2 }}
-                >
-                    <Link2 className="w-10 h-10 text-sahay-blue" strokeWidth={1.5} />
-                </motion.div>
-
-                <h1 className="text-3xl font-semibold text-foreground mb-2">
-                    {isCaregiver
-                        ? hasCircles
-                            ? "Care for someone else"
-                            : "Link to Care Receiver"
-                        : "Your Care Code"}
-                </h1>
-                <p className="text-lg text-muted-foreground max-w-sm">
-                    {isCaregiver
-                        ? "Enter the 6-character code shared by the person you care for."
-                        : "Share this code with your caregivers so they can connect with you."}
-                </p>
-            </motion.div>
-
-            <div className="w-full max-w-md">
-                {isCaregiver ? (
-                    <motion.div
-                        className="space-y-4"
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
+        <main className="min-h-dvh bg-background safe-top safe-bottom">
+            <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 py-6">
+                {((isCaregiver && hasCircles) || linkedReceiver) && (
+                    <button
+                        type="button"
+                        onClick={() => router.push(isCaregiver ? "/dashboard" : "/care-receiver")}
+                        className="-ml-3 flex h-12 items-center gap-2 self-start rounded-lg px-3 text-lg text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                        <input
-                            type="text"
-                            value={code}
-                            onChange={(e) =>
-                                setCode(
-                                    e.target.value
-                                        .toUpperCase()
-                                        .replace(/[^A-Z0-9]/g, "")
-                                        .slice(0, 6),
-                                )
-                            }
-                            onKeyDown={(e) => e.key === "Enter" && handleLink()}
-                            placeholder="Enter 6-char code"
-                            maxLength={6}
-                            aria-label="Care code"
-                            className="w-full py-5 px-6 text-center text-3xl font-mono font-bold tracking-[0.5em]
-                       bg-card border-2 border-border rounded-2xl
-                       focus:outline-none focus:border-sahay-blue focus:ring-2 focus:ring-sahay-blue/20
-                       transition-all placeholder:text-muted-foreground/40 placeholder:tracking-normal placeholder:text-lg placeholder:font-sans"
-                            autoFocus
-                        />
+                        <ArrowLeft className="w-5 h-5" /> Back
+                    </button>
+                )}
 
-                        <motion.button
-                            onClick={handleLink}
-                            disabled={code.length !== 6 || isLoading}
-                            className="w-full py-4 px-6 bg-sahay-blue text-white text-lg font-semibold
-                       rounded-2xl flex items-center justify-center gap-2 shadow-lg
-                       disabled:opacity-50 disabled:cursor-not-allowed
-                       transition-all touch-manipulation"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                        >
-                            {isLoading ? (
-                                <Loader2 className="w-5 h-5 animate-spin" />
-                            ) : (
-                                <>
-                                    Link
-                                    <ArrowRight className="w-5 h-5" />
-                                </>
+                <div className="flex flex-1 flex-col justify-center py-6">
+                    <h1 className="text-3xl font-semibold">
+                        {isCaregiver
+                            ? hasCircles
+                                ? "Care for someone else"
+                                : "Link to care receiver"
+                            : "Your care code"}
+                    </h1>
+                    <p className="mb-8 mt-1 text-lg text-muted-foreground">
+                        {isCaregiver
+                            ? "Ask the person you care for to read out the code on their phone."
+                            : linkedReceiver
+                              ? "Another family member can enter this code to join your care team. Your main caregiver will approve them."
+                              : "Give this code to your caregiver. This page moves on once they enter it."}
+                    </p>
+
+                    {isCaregiver ? (
+                        <div className="space-y-4">
+                            <input
+                                type="text"
+                                value={code}
+                                onChange={(e) =>
+                                    setCode(
+                                        e.target.value
+                                            .toUpperCase()
+                                            .replace(/[^A-Z0-9]/g, "")
+                                            .slice(0, 6),
+                                    )
+                                }
+                                onKeyDown={(e) => e.key === "Enter" && handleLink()}
+                                placeholder="6-character code"
+                                maxLength={6}
+                                aria-label="Care code"
+                                autoComplete="off"
+                                autoCapitalize="characters"
+                                className="h-18 w-full rounded-xl border border-border bg-card px-4 text-center font-mono text-3xl font-semibold tracking-[0.3em]
+                                    placeholder:font-sans placeholder:text-lg placeholder:font-normal placeholder:tracking-normal placeholder:text-muted-foreground
+                                    focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                autoFocus
+                            />
+
+                            <button
+                                type="button"
+                                onClick={handleLink}
+                                disabled={code.length !== 6 || isLoading}
+                                className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-lg font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-accent disabled:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                {isLoading && <Loader2 className="w-5 h-5 animate-spin" />}
+                                Link
+                            </button>
+
+                            {pendingCircles.length > 0 && (
+                                <section className="pt-4">
+                                    <h2 className="mb-2 text-lg font-semibold">Waiting for approval</h2>
+                                    <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                                        {pendingCircles.map((c) => (
+                                            <li key={c.id} className="flex items-start gap-3 p-4">
+                                                <Clock className="mt-1 w-5 h-5 text-warning shrink-0" />
+                                                <div>
+                                                    <p className="text-lg font-semibold">{c.care_receiver.name}</p>
+                                                    <p className="text-base text-muted-foreground">
+                                                        The primary caregiver hasn&apos;t approved you yet
+                                                    </p>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </section>
                             )}
-                        </motion.button>
-
-                        {pendingCircles.length > 0 && (
-                            <div className="mt-6 space-y-2">
-                                <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-                                    Waiting for approval
-                                </p>
-                                {pendingCircles.map((c) => (
-                                    <div
-                                        key={c.id}
-                                        className="flex items-center gap-3 p-4 rounded-2xl border-2 border-sahay-pending/40 bg-sahay-pending/10"
-                                    >
-                                        <Clock className="w-5 h-5 text-sahay-pending shrink-0" />
-                                        <p className="text-foreground">
-                                            <span className="font-semibold">{c.care_receiver.name}</span>
-                                            <span className="text-muted-foreground">
-                                                {" "}
-                                                — the primary caregiver hasn&apos;t approved you yet.
-                                            </span>
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </motion.div>
-                ) : (
-                    <motion.div
-                        className="space-y-6"
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
-                    >
-                        <div className="bg-card border-2 border-sahay-blue/30 rounded-2xl p-8 text-center">
-                            <p className="text-sm text-muted-foreground mb-3 uppercase tracking-widest font-medium">
-                                Your Code
-                            </p>
-                            <p className="text-4xl font-mono font-bold tracking-[0.5em] text-foreground">
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            <p className="rounded-xl border border-border bg-card py-8 pl-[0.2em] text-center font-mono text-4xl font-semibold tracking-[0.2em]">
                                 {careCode || "------"}
                             </p>
+
+                            <button
+                                type="button"
+                                onClick={handleCopy}
+                                className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-lg font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            >
+                                {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
+                                {copied ? "Copied" : "Copy code"}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={handleRegenerate}
+                                disabled={regenerating}
+                                className="min-h-12 w-full rounded-lg text-base text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                {regenerating
+                                    ? "Getting a new code"
+                                    : "Shared it with the wrong person? Get a new code"}
+                            </button>
                         </div>
+                    )}
 
-                        <motion.button
-                            onClick={handleCopy}
-                            className="w-full py-4 px-6 bg-card border-2 border-border text-foreground text-lg font-semibold
-                       rounded-2xl flex items-center justify-center gap-2
-                       hover:border-sahay-blue/50 transition-all touch-manipulation"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                        >
-                            {copied ? (
-                                <>
-                                    <Check className="w-5 h-5 text-sahay-success" />
-                                    Copied!
-                                </>
-                            ) : (
-                                <>
-                                    <Copy className="w-5 h-5" />
-                                    Copy Code
-                                </>
-                            )}
-                        </motion.button>
-
-                        <button
-                            onClick={handleRegenerate}
-                            disabled={regenerating}
-                            className="w-full flex items-center justify-center gap-2 text-muted-foreground text-base py-2 hover:text-foreground transition-colors disabled:opacity-50"
-                        >
-                            <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} />
-                            Shared it with the wrong person? Get a new code
-                        </button>
-
-                        <p className="text-center text-muted-foreground text-base">
-                            {linkedReceiver
-                                ? "Another family member can enter this code to join your care team. Your main caregiver will approve them."
-                                : "Waiting for your caregiver to enter this code..."}
+                    {notice && (
+                        <p role="status" className="mt-4 text-lg font-medium">
+                            {notice}
                         </p>
-                    </motion.div>
-                )}
+                    )}
 
-                {notice && (
-                    <motion.p
-                        role="status"
-                        className="mt-4 text-center text-foreground text-base font-medium"
-                        initial={{ opacity: 0, y: 5 }}
-                        animate={{ opacity: 1, y: 0 }}
-                    >
-                        {notice}
-                    </motion.p>
-                )}
-
-                {error && (
-                    <motion.p
-                        role="alert"
-                        className="mt-4 text-center text-destructive text-base font-medium"
-                        initial={{ opacity: 0, y: 5 }}
-                        animate={{ opacity: 1, y: 0 }}
-                    >
-                        {error}
-                    </motion.p>
-                )}
+                    {error && (
+                        <p role="alert" className="mt-4 text-lg font-medium text-destructive">
+                            {error}
+                        </p>
+                    )}
+                </div>
 
                 <button
+                    type="button"
                     onClick={() => {
                         logout();
                         router.push("/login");
                     }}
-                    className="w-full mt-6 text-center text-muted-foreground text-base py-2 hover:text-foreground transition-colors"
+                    className="h-12 w-full rounded-lg text-lg text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     Sign out
                 </button>
