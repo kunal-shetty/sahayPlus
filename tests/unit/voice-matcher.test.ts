@@ -4,6 +4,7 @@ import {
   stringSimilarity,
   matchMedicationFromTranscript,
   matchAlarmVoiceIntent,
+  saysTaken,
 } from '@/lib/voice-matcher';
 import { Medication } from '@/lib/types';
 
@@ -73,6 +74,32 @@ describe('Voice Matcher - Elder Speech & Phonetic Processing', () => {
     const result = matchMedicationFromTranscript('dawa le li', sampleMeds, nextMed);
     expect(result.matchedMed?.id).toBe(nextMed.id);
     expect(result.intent).toBe('mark_taken');
+  });
+
+  it.each([
+    'I did not take Metformin',
+    "I didn't take my Metformin",
+    "I haven't taken my Dolo",
+    'I forgot my Amlodipine',
+    'I missed my morning pill',
+    'I will take Dolo later',
+    'Need Dolo refill',
+    'Metformin nahi li',
+  ])('does not mark a dose taken for "%s"', (said) => {
+    const result = matchMedicationFromTranscript(said, sampleMeds, sampleMeds[0]);
+    expect(result.intent).toBe('unknown');
+    expect(result.matchedMed).toBeNull();
+  });
+
+  it('only treats a message as intake when it says so', () => {
+    expect(saysTaken('I took my Metformin')).toBe(true);
+    expect(saysTaken('dawai kha li')).toBe(true);
+    expect(saysTaken('What is Metformin for?')).toBe(false);
+    expect(saysTaken('I have not taken it')).toBe(false);
+  });
+
+  it('keeps the alarm open when the dose was refused', () => {
+    expect(matchAlarmVoiceIntent("I didn't take it", sampleMeds[0]).intent).not.toBe('confirm_intake');
   });
 
   it('gracefully returns unknown intent on empty or silent input', () => {
