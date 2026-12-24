@@ -2,15 +2,15 @@
 
 /**
  * @file intake-alarm-modal.tsx
- * @description Full-screen, high-contrast medication intake alarm modal designed for elderly care receivers.
- * Features extra-large typography, clear instructions, a prominent "I took it" button,
- * and a 10-minute snooze option. Layout prevents any clipping on shorter screens.
+ * @description The full-screen reminder at medicine time: the pill, how to take
+ * it, a large "I took it" button and a 10-minute snooze. Also listens for the
+ * answer by voice.
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "motion/react";
-import { type Medication, formatTime12h } from "@/lib/types";
-import { Check, Clock, Volume2, VolumeX, Bell, AlertCircle, Mic, MicOff } from "lucide-react";
+import { type Medication, foodInstructionLabels, formatTime12h } from "@/lib/types";
+import { Check, Volume2, VolumeX, Bell, AlertCircle, Mic, MicOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getLocalMedMeta, stripAllMeta } from "@/lib/medication-meta";
 import { PillVisualizer, PillBadge } from "@/components/pill-visualizer";
@@ -51,19 +51,19 @@ export function IntakeAlarmModal({
 
       if (result.intent === "confirm_intake") {
         handledRef.current = true;
-        setVoiceFeedback(`Heard: "${transcript}" ✓`);
+        setVoiceFeedback(`Heard: "${transcript}"`);
         setTimeout(() => {
           onTookIt();
         }, 500);
       } else if (result.intent === "snooze") {
         handledRef.current = true;
-        setVoiceFeedback("Snoozing for 10 minutes...");
+        setVoiceFeedback("Reminding you again in 10 minutes");
         setTimeout(() => {
           onSnooze();
         }, 500);
       } else if (result.intent === "dismiss") {
         handledRef.current = true;
-        setVoiceFeedback("Dismissing...");
+        setVoiceFeedback("Closing the reminder");
         setTimeout(() => {
           onDismiss();
         }, 500);
@@ -130,7 +130,7 @@ export function IntakeAlarmModal({
     medication.simpleExplanation ||
     localMeta?.simpleExplanation ||
     cleanNotes ||
-    "Take 1 dose with a full glass of water as prescribed.";
+    "Take as your doctor told you";
 
   return (
     <motion.div
@@ -138,252 +138,117 @@ export function IntakeAlarmModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className={cn(
-        "fixed inset-0 z-50 select-none overflow-y-auto",
-        isNight
-          ? "bg-slate-950 text-slate-100"
-          : isOverdue
-          ? "bg-rose-50/95 text-slate-900"
-          : "bg-amber-50/95 text-slate-900"
+        "fixed inset-0 z-50 select-none overflow-y-auto bg-background text-foreground",
+        isNight && "dark",
       )}
       role="dialog"
       aria-modal="true"
       aria-label="Medication reminder"
     >
       <div className="min-h-full max-w-xl mx-auto flex flex-col justify-between p-4 sm:p-8">
-        {/* Top Bar: Alarm status & Sound Toggle */}
-        <div className="flex items-center justify-between w-full pt-2 pb-4">
-          <div
+        <div className="flex items-center justify-between gap-4">
+          <p
             className={cn(
-              "inline-flex items-center gap-2.5 px-4 py-2 rounded-full border font-semibold text-sm shadow-xs",
-              isOverdue
-                ? "bg-destructive/15 border-destructive/30 text-destructive animate-pulse"
-                : "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400"
+              "flex items-center gap-2 text-lg font-semibold",
+              isOverdue && "text-destructive",
             )}
           >
-            <motion.div
-              animate={{ scale: [1, 1.25, 1], rotate: [0, -10, 10, 0] }}
-              transition={{ repeat: Infinity, duration: isOverdue ? 1 : 2, ease: "easeInOut" }}
-            >
-              {isOverdue ? (
-                <AlertCircle className="w-5 h-5 text-destructive" />
-              ) : (
-                <Bell className="w-5 h-5 fill-amber-500/30 text-amber-600 dark:text-amber-400" />
-              )}
-            </motion.div>
-            <span>
-              {isOverdue
-                ? "⚠️ 2nd Reminder: 15+ mins overdue"
-                : "Time for your medicine"}
-            </span>
-          </div>
-
+            {isOverdue ? <AlertCircle className="w-6 h-6" /> : <Bell className="w-6 h-6" />}
+            {isOverdue ? "This dose is over 15 minutes late" : "Time for your medicine"}
+          </p>
           <button
             onClick={handleMuteToggle}
             type="button"
-            aria-label={muted ? "Unmute chime" : "Mute chime"}
-            className={cn(
-              "p-3 rounded-full border transition-colors flex items-center gap-2 text-sm font-medium shadow-xs",
-              muted
-                ? "bg-muted text-muted-foreground border-border"
-                : "bg-primary/10 text-primary border-primary/20 hover:bg-primary/20"
-            )}
+            aria-label={muted ? "Turn sound on" : "Turn sound off"}
+            className="flex h-12 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-4 font-medium transition-colors hover:bg-secondary"
           >
             {muted ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
-            <span className="hidden sm:inline">{muted ? "Muted" : "Chiming"}</span>
+            <span className="hidden sm:inline">{muted ? "Muted" : "Sound on"}</span>
           </button>
         </div>
 
-        {/* Hands-Free Voice Assistant Banner */}
-        <div className="w-full my-1 shrink-0">
-          <div
-            className={cn(
-              "w-full px-4 py-2.5 rounded-2xl border transition-all flex items-center justify-between shadow-xs",
-              isListening
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200"
-                : "bg-muted/40 border-border text-muted-foreground"
-            )}
-          >
-            <div className="flex items-center gap-3">
-              <div className="relative flex items-center justify-center shrink-0">
-                {isListening ? (
-                  <>
-                    <motion.span
-                      animate={{ scale: [1, 1.8, 1], opacity: [0.6, 0, 0.6] }}
-                      transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }}
-                      className="absolute w-7 h-7 rounded-full bg-emerald-500/30"
-                    />
-                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-xs">
-                      <Mic className="w-4 h-4" />
-                    </div>
-                  </>
-                ) : (
-                  <div className="w-7 h-7 rounded-full bg-muted text-muted-foreground flex items-center justify-center">
-                    <MicOff className="w-4 h-4" />
-                  </div>
-                )}
-              </div>
-
-              <div className="text-left">
-                <p className="font-bold text-sm sm:text-base leading-tight">
-                  {voiceFeedback ? (
-                    <span className="text-emerald-700 dark:text-emerald-300 font-extrabold">{voiceFeedback}</span>
-                  ) : isListening ? (
-                    <span>
-                      Say <span className="underline decoration-emerald-500 decoration-2">&quot;I took it&quot;</span> or &quot;{medication.name}&quot;
-                    </span>
-                  ) : voiceError ? (
-                    <span>Tap button below to confirm</span>
-                  ) : (
-                    <span>Hands-free voice paused</span>
-                  )}
-                </p>
-                <p className="text-xs text-muted-foreground font-medium">
-                  {isListening
-                    ? "Hands-free voice active — confirm without touching screen"
-                    : "Tap microphone to enable hands-free voice"}
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setIsHandsFreeActive((prev) => !prev)}
-              type="button"
-              aria-label={isHandsFreeActive ? "Pause hands-free voice" : "Enable hands-free voice"}
-              className={cn(
-                "px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer shrink-0 ml-2",
-                isHandsFreeActive
-                  ? "bg-emerald-600/10 text-emerald-700 border-emerald-500/30 hover:bg-emerald-600/20"
-                  : "bg-secondary text-secondary-foreground border-border hover:bg-secondary/80"
-              )}
-            >
-              {isHandsFreeActive ? "Listening" : "Turn On"}
-            </button>
-          </div>
-        </div>
-
-        {/* Main Card: Medicine Information (Naturally Centered without clipping) */}
-        <div className="py-4 w-full flex flex-col items-center text-center">
-          {/* Visual Pill Indicator (Large photo or 3D Pill Visualizer) */}
+        <div className="py-6 w-full flex flex-col items-center text-center">
           {displayImage ? (
-            <div className="flex flex-col items-center mb-4">
-              <motion.div
-                animate={{ scale: [1, 1.02, 1] }}
-                transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-                className="w-56 h-56 sm:w-64 sm:h-64 rounded-3xl overflow-hidden shadow-2xl border-4 border-amber-400 bg-white shrink-0 flex items-center justify-center"
-              >
+            <>
+              <div className="w-56 h-56 sm:w-64 sm:h-64 rounded-2xl overflow-hidden border border-border bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={displayImage}
                   alt={medication.name}
                   className="w-full h-full object-cover"
                 />
-              </motion.div>
-              {/* Prominent pill shape + color tag badge for instant recognition */}
-              <div className="mt-3">
-                <PillBadge color={pillColor} shape={pillShape} size="lg" />
               </div>
-            </div>
+              <PillBadge color={pillColor} shape={pillShape} size="lg" className="mt-3" />
+            </>
           ) : (
-            <motion.div
-              animate={{ scale: [1, 1.03, 1] }}
-              transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-              className="mb-4 shrink-0"
-            >
-              <PillVisualizer
-                color={pillColor}
-                shape={pillShape}
-                size="xl"
-                showLabel={true}
-              />
-            </motion.div>
+            <PillVisualizer color={pillColor} shape={pillShape} size="xl" />
           )}
 
-          {/* Medicine Name & Dosage */}
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mb-2 leading-tight">
+          <h1 className="mt-4 max-w-full text-4xl sm:text-5xl font-semibold leading-tight break-words">
             {medication.name}
           </h1>
+          <p className="mt-1 text-2xl sm:text-3xl">{medication.dosage}</p>
+          <p className="mt-2 text-lg text-muted-foreground">
+            {medication.foodInstruction && `${foodInstructionLabels[medication.foodInstruction]} · `}
+            {formattedTime}
+          </p>
 
-          <div className="inline-block px-5 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-2xl sm:text-3xl mb-3">
-            {medication.dosage}
-          </div>
-
-          {/* Structured Food / Meal Instruction */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-700 dark:text-blue-300 font-semibold text-lg mb-3">
-            {medication.foodInstruction === "before_meal" && "🍽️ Take Before Meal"}
-            {medication.foodInstruction === "with_meal" && "🍲 Take With Food"}
-            {(!medication.foodInstruction || medication.foodInstruction === "after_meal") && "☕ Take After Meal"}
-            {medication.foodInstruction === "anytime" && "🕒 Take Anytime"}
-          </div>
-
-          {/* Scheduled Time Banner */}
-          <div className="flex items-center gap-2 text-muted-foreground font-medium text-lg mb-4">
-            <Clock className="w-5 h-5 text-amber-500" />
-            <span>Scheduled for {formattedTime}</span>
-          </div>
-
-          {/* Instructions / Explanation Card */}
-          <div
-            className={cn(
-              "w-full p-5 rounded-2xl border text-left mb-2 shadow-sm",
-              isNight
-                ? "bg-slate-900/80 border-slate-800 text-slate-200"
-                : "bg-white border-amber-200/60 text-slate-800"
-            )}
-          >
-            <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1 flex items-center gap-1.5">
-              <AlertCircle className="w-4 h-4" />
-              How to take
-            </p>
-            <p className="text-xl sm:text-2xl font-bold leading-relaxed">
-              {displayExplanation}
-            </p>
+          <div className="mt-6 w-full border-t border-border pt-5">
+            <p className="text-xl sm:text-2xl font-medium leading-snug">{displayExplanation}</p>
             {medication.simpleExplanation && cleanNotes && cleanNotes !== medication.simpleExplanation && (
-              <p className="text-sm text-muted-foreground mt-2 pt-2 border-t border-border">
-                Note: {cleanNotes}
-              </p>
+              <p className="mt-2 text-lg text-muted-foreground">{cleanNotes}</p>
             )}
           </div>
         </div>
 
-        {/* Bottom Controls: Big Green "I took it" & Snooze */}
-        <div className="w-full space-y-4 pt-2 pb-4">
-          {/* Primary Action Button: Massive, Unmissable */}
+        <div className="w-full space-y-3 pb-2">
           <button
             onClick={handleTookItClick}
             type="button"
-            className="w-full py-6 px-8 rounded-3xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-extrabold text-2xl sm:text-3xl shadow-xl shadow-emerald-600/30 flex items-center justify-center gap-4 transition-all border-2 border-emerald-400/40"
+            className="w-full py-6 px-8 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-2xl sm:text-3xl flex items-center justify-center gap-3 transition-colors touch-manipulation"
           >
-            <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
-              <Check className="w-7 h-7 text-white stroke-[3]" />
-            </div>
-            <span>I took it</span>
+            <Check className="w-8 h-8" />
+            I took it
           </button>
 
-          {/* Secondary Action: Snooze for 10 minutes */}
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-left" aria-live="polite">
+              {isListening ? (
+                <Mic className="w-5 h-5 shrink-0 text-primary" />
+              ) : (
+                <MicOff className="w-5 h-5 shrink-0 text-muted-foreground" />
+              )}
+              {voiceFeedback ||
+                (isListening
+                  ? 'Or say "I took it"'
+                  : voiceError
+                    ? "Voice is not available. Tap the button instead."
+                    : "Hands-free voice is off")}
+            </p>
+            {!voiceError && (
+              <button
+                onClick={() => setIsHandsFreeActive((prev) => !prev)}
+                type="button"
+                aria-label={isHandsFreeActive ? "Turn off voice" : "Turn on voice"}
+                className="h-12 shrink-0 rounded-xl px-4 font-medium text-primary transition-colors hover:bg-secondary"
+              >
+                {isHandsFreeActive ? "Turn off" : "Turn on"}
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={handleSnoozeClick}
               type="button"
-              className={cn(
-                "py-4 px-4 rounded-2xl border font-bold text-base sm:text-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98]",
-                isNight
-                  ? "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
-                  : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
-              )}
+              className="flex h-14 items-center justify-center rounded-xl border border-border bg-card text-lg font-semibold transition-colors hover:bg-secondary"
             >
-              <Clock className="w-5 h-5 text-amber-500" />
-              <span>Remind in 10m</span>
+              Remind in 10m
             </button>
-
             <button
               onClick={handleDismissClick}
               type="button"
-              className={cn(
-                "py-4 px-4 rounded-2xl border font-bold text-base sm:text-lg transition-all active:scale-[0.98]",
-                isNight
-                  ? "bg-slate-900/50 border-slate-800 text-slate-400 hover:text-slate-200"
-                  : "bg-white/50 border-slate-200 text-slate-500 hover:text-slate-800"
-              )}
+              className="flex h-14 items-center justify-center rounded-xl border border-border bg-card text-lg font-semibold transition-colors hover:bg-secondary"
             >
               Not right now
             </button>
