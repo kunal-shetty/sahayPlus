@@ -1,11 +1,11 @@
 # Sahay+ Backend Database Schema
 
 The tables, permissions and API routes behind Sahay+. The source of truth is
-`supabase/schema.sql` for tables and `app/api/` for routes.
+`database/schema.sql` for tables and `web/app/api/` for routes.
 
 The browser can only read, and only its own circles (row level security). Every
 write goes through an API route, which uses the service role key and checks
-permissions in `lib/server-auth.ts`.
+permissions in `web/lib/server-auth.ts`.
 
 ---
 
@@ -317,7 +317,7 @@ In-app notifications. No push service is connected.
 Paths are under `/api`. Every endpoint except `/auth/register` needs `Authorization: Bearer <Supabase
 access token>`. The caller is always taken from that token, never from the
 request body, and every endpoint checks the caller belongs to the care
-circle it touches (`lib/server-auth.ts`). Signing in happens directly
+circle it touches (`web/lib/server-auth.ts`). Signing in happens directly
 against Supabase Auth (`supabase.auth.signInWithPassword`).
 
 ### Authentication
