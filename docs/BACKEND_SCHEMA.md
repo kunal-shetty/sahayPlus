@@ -1,19 +1,11 @@
 # Sahay+ Backend Database Schema
 
-A comprehensive database schema for the Sahay+ medication management and caregiving application.
+The tables, permissions and API routes behind Sahay+. The source of truth is
+`supabase/schema.sql` for tables and `app/api/` for routes.
 
----
-
-## Overview
-
-Sahay+ needs a backend to support:
-- **User authentication** (caregivers, care receivers, pharmacists)
-- **Care relationships** between caregivers and care receivers
-- **Medication tracking** with refill awareness
-- **Shared timeline** for transparency
-- **Wellness tracking** and daily check-ins
-- **Messaging** between care parties
-- **Safety checks** and emergency contacts
+The browser can only read, and only its own circles (row level security). Every
+write goes through an API route, which uses the service role key and checks
+permissions in `lib/server-auth.ts`.
 
 ---
 
@@ -21,18 +13,19 @@ Sahay+ needs a backend to support:
 
 ### 1. `users`
 
-All users of the application.
+One row per account. `id` is the same as in Supabase `auth.users`.
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `id` | UUID | Primary key |
-| `email` | VARCHAR(255) | Unique email |
+| `email` | CITEXT | Unique, case-insensitive |
 | `phone` | VARCHAR(20) | Phone number |
 | `name` | VARCHAR(100) | Display name |
 | `nickname` | VARCHAR(100) | Name displayed to Caregiver/Care-receiver |
-| `role` | ENUM | `caregiver`, `care_receiver`, `pharmacist` |
+| `role` | ENUM | `caregiver`, `care_receiver`, `pharmacist` (sign-up only offers the first two) |
+| `care_code` | VARCHAR(6) | Unique code caregivers enter to link; care receivers only |
 | `prefer_voice_confirm` | BOOLEAN | Voice confirmation mode |
-| `push_token` | TEXT | Push notification token |
+| `push_token` | TEXT | Not used yet |
 | `created_at` | TIMESTAMP | Account creation time |
 | `updated_at` | TIMESTAMP | Last update time |
 
@@ -50,7 +43,7 @@ listed in `care_members` (2b).
 | `care_receiver_id` | UUID | FK → users, **unique** |
 | `caregiver_status` | ENUM | `active`, `away`, `independent` |
 | `away_until` | TIMESTAMP | When caregiver returns |
-| `independent_times` | TEXT[] | Times care receiver manages alone |
+| `independent_times` | ENUM[] | `morning`, `afternoon`, `evening`. Times care receiver manages alone |
 | `current_streak` | INTEGER | Current consecutive days |
 | `longest_streak` | INTEGER | Best streak |
 | `total_days_tracked` | INTEGER | Total days using app |
@@ -79,14 +72,16 @@ Unique on (`care_relationship_id`, `user_id`).
 
 | Action | Care receiver | Primary caregiver | Caregiver (member) |
 |--------|:---:|:---:|:---:|
-| See the circle's data | ✅ | ✅ | ✅ |
-| Mark doses, message, notes, wellness, SOS | ✅ | ✅ | ✅ |
-| Add / edit / delete medicines | | ✅ | |
-| Update refill count, pharmacist note | | ✅ | ✅ |
-| Emergency & pharmacist contacts | | ✅ | |
-| Start / end a handover | | ✅ | |
-| Approve, remove, promote caregivers | | ✅ | |
-| Leave the care team | | (hand over primary first) | ✅ |
+| See the circle's data | Yes | Yes | Yes |
+| Mark doses, message, add notes, wellness, SOS | Yes | Yes | Yes |
+| Delete a note | own | any | own |
+| Close the day, set caregiver status and independent times | | Yes | Yes |
+| Add / edit / delete medicines | | Yes | |
+| Update refill count, pharmacist note | | Yes | Yes |
+| Add / remove emergency and pharmacist contacts | | Yes | |
+| Start / end a handover | | Yes | |
+| Approve, remove, promote caregivers | | Yes | |
+| Leave the care team | | (hand over primary first) | Yes |
 
 A pending caregiver sees nothing until approved.
 
@@ -136,7 +131,7 @@ double tap can't record a dose twice.
 
 ### 5. `timeline_events`
 
-Shared activity timeline for transparency.
+Shared activity timeline.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -154,6 +149,7 @@ Shared activity timeline for transparency.
 - `dose_changed`, `medication_added`, `medication_removed`
 - `refill_noted`, `note_added`, `check_in`
 - `day_closed`, `wellness_logged`
+- `voice_confirmed`, `message_sent`
 - `safety_check_triggered`, `safety_check_dismissed`, `safety_check_escalated`
 - `fine_check_in`, `help_requested`
 - `handover_started`, `handover_ended`
@@ -163,7 +159,7 @@ Shared activity timeline for transparency.
 
 ### 6. `contextual_notes`
 
-Time-fading notes linked to medications or days.
+Notes linked to either a medication or a day, never both.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -180,7 +176,7 @@ Time-fading notes linked to medications or days.
 
 ### 7. `day_closures`
 
-Daily summary/closure ritual records.
+End-of-day summaries. Unique on (`care_relationship_id`, `date`).
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -197,7 +193,7 @@ Daily summary/closure ritual records.
 
 ### 8. `wellness_entries`
 
-Daily wellness check-ins from care receiver.
+Daily wellness check-ins.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -255,6 +251,7 @@ Pharmacy information per care relationship.
 | `address` | TEXT | Address |
 | `last_refill_confirm` | TIMESTAMP | Last refill pickup |
 | `note` | TEXT | Notes (e.g., "Ask for Mr. Sharma") |
+| `created_at` | TIMESTAMP | When added |
 
 ---
 
@@ -283,7 +280,7 @@ Safety check events and escalations.
 |--------|------|-------------|
 | `id` | UUID | Primary key |
 | `care_relationship_id` | UUID | FK → care_relationships |
-| `status` | ENUM | `pending`, `dismissed`, `escalated` |
+| `status` | ENUM | `pending_check`, `escalating`, `idle` (resolved) |
 | `triggered_at` | TIMESTAMP | When triggered |
 | `resolved_at` | TIMESTAMP | When resolved |
 | `escalated_to` | UUID | FK → users (optional) |
@@ -292,7 +289,7 @@ Safety check events and escalations.
 
 ### 14. `notifications`
 
-Push notification records and logs.
+In-app notifications. No push service is connected.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -311,12 +308,13 @@ Push notification records and logs.
 - `wellness_reminder`
 - `message`
 - `check_in_suggestion`
+- `medication_taken`
 
 ---
 
 ## API Endpoints
 
-Every endpoint except `/auth/register` needs `Authorization: Bearer <Supabase
+Paths are under `/api`. Every endpoint except `/auth/register` needs `Authorization: Bearer <Supabase
 access token>`. The caller is always taken from that token, never from the
 request body, and every endpoint checks the caller belongs to the care
 circle it touches (`lib/server-auth.ts`). Signing in happens directly
@@ -335,7 +333,7 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 | GET | `/care-relationships` | List my care circles |
 | POST | `/care-relationships/link` | Caregiver enters a care code (first = primary, later = pending); rate-limited |
 | GET | `/care-relationships/:id` | Circle, receiver, primary caregiver, my access |
-| PATCH | `/care-relationships/:id` | Caregiver status, independent times |
+| PATCH | `/care-relationships/:id` | Caregiver status, independent times (caregivers only) |
 | GET | `/care-relationships/:id/members` | Care team |
 | PATCH | `/care-relationships/:id/members/:userId` | `approve` or `make_primary` (primary only) |
 | DELETE | `/care-relationships/:id/members/:userId` | Remove / decline (primary) or leave (self) |
@@ -350,21 +348,24 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 | DELETE | `/medications/:id` | Remove medication |
 | POST | `/medications/:id/take` | Mark as taken |
 | POST | `/medications/:id/skip` | Mark as skipped |
+| GET | `/medication-logs` | Dose logs for a circle, optionally for one date |
 
 ### Timeline & Notes
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/timeline` | Fetch timeline |
+| POST | `/timeline` | Add an event (only types without their own route) |
+| PATCH | `/timeline` | Mark help requests as resolved |
 | POST | `/notes` | Add contextual note |
 | GET | `/notes` | List notes |
-| DELETE | `/notes/:id` | Remove note |
+| DELETE | `/notes/:id` | Remove note (author or primary) |
 
 ### Wellness & Day Closure
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/wellness` | Log wellness |
 | GET | `/wellness` | Get wellness history |
-| POST | `/day/close` | Close the day |
+| POST | `/day/close` | Close the day (caregivers only) |
 | GET | `/day/history` | Day closure history |
 
 ### Messages
@@ -372,16 +373,20 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 |--------|----------|-------------|
 | GET | `/messages` | Get messages |
 | POST | `/messages` | Send message |
-| PATCH | `/messages/:id/read` | Mark as read |
+| PATCH | `/messages/:id/read` | Mark a received message as read |
 
-### Safety & Emergency
+### Safety & Contacts
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/safety-check/trigger` | Trigger safety check |
 | POST | `/safety-check/dismiss` | Dismiss safety check |
+| GET | `/safety-checks` | Pending check closest to a trigger time |
 | GET | `/emergency-contacts` | List contacts |
 | POST | `/emergency-contacts` | Add contact |
 | DELETE | `/emergency-contacts/:id` | Remove contact |
+| GET | `/pharmacist-contacts` | List pharmacist contacts |
+| POST | `/pharmacist-contacts` | Add pharmacist contact |
+| DELETE | `/pharmacist-contacts?id=` | Remove pharmacist contact |
 
 ### Handover
 | Method | Endpoint | Description |
@@ -395,3 +400,11 @@ against Supabase Auth (`supabase.auth.signInWithPassword`).
 |--------|----------|-------------|
 | GET | `/notifications` | My notifications |
 | POST | `/notifications` | Notify every other caregiver in a circle |
+
+### Voice
+Both use Groq, need `GROQ_API_KEY`, and are rate-limited.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/voice/transcribe` | Audio to text |
+| POST | `/voice/process` | Works out which medication a transcript refers to |
