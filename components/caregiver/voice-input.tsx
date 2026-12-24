@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Mic, Square, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Mic, Square } from "lucide-react";
 import { useSahay } from "@/lib/sahay-context";
 import { cn } from "@/lib/utils";
 import { matchMedicationFromTranscript } from "@/lib/voice-matcher";
@@ -114,12 +113,12 @@ export function VoiceInput({ className }: VoiceInputProps) {
       recorder.start();
       setIsRecording(true);
       setStatus("recording");
-      setMessage("Listening...");
+      setMessage("Listening");
     } catch (err) {
       console.error("Error accessing microphone:", err);
       stopStream();
       setStatus("error");
-      setMessage("Microphone access denied");
+      setMessage("Could not use the microphone. Check the browser permission.");
     }
   };
 
@@ -133,7 +132,7 @@ export function VoiceInput({ className }: VoiceInputProps) {
 
   const processVoice = async (blob: Blob, extension: string) => {
     setStatus("processing");
-    setMessage("Transcribing...");
+    setMessage("Working out what you said");
 
     try {
       // 1. Transcribe using Groq Whisper, keeping the real container/extension.
@@ -152,7 +151,7 @@ export function VoiceInput({ className }: VoiceInputProps) {
       const text: string = transData.text || "";
       if (!text.trim()) {
         setStatus("error");
-        setMessage("I didn't catch that. Please try again.");
+        setMessage("Nothing was heard. Please try again.");
         return;
       }
 
@@ -170,7 +169,7 @@ export function VoiceInput({ className }: VoiceInputProps) {
 
       // 3. Fallback: LLM processing via /api/voice/process
       setStatus("processing");
-      setMessage("Updating records...");
+      setMessage("Updating the record");
       const procRes = await authFetch("/api/voice/process", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -207,59 +206,33 @@ export function VoiceInput({ className }: VoiceInputProps) {
   };
 
   return (
-    <div className={cn("flex flex-col items-center gap-3", className)}>
-      <div className="relative">
-        <motion.button
-          onClick={isRecording ? stopRecording : startRecording}
-          aria-label={isRecording ? "Stop recording" : "Record a voice command"}
-          className={cn(
-            "w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg",
-            isRecording
-              ? "bg-destructive text-white scale-110 animate-pulse"
-              : "bg-primary text-primary-foreground hover:scale-105",
-          )}
-          whileTap={{ scale: 0.9 }}
-        >
-          {isRecording ? (
-            <Square className="w-6 h-6" />
-          ) : (
-            <Mic className="w-6 h-6" />
-          )}
-        </motion.button>
-
-        {/* Recording Waveform Animation */}
-        {isRecording && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="absolute w-20 h-20 rounded-full bg-primary/20 animate-ping" />
-            <div className="absolute w-16 h-16 rounded-full bg-primary/40 animate-ping [animation-delay:200ms]" />
-          </div>
+    <div className={cn("flex flex-col items-end gap-2", className)}>
+      <button
+        onClick={isRecording ? stopRecording : startRecording}
+        disabled={status === "processing"}
+        aria-label={isRecording ? "Stop recording" : "Record a voice command"}
+        className={cn(
+          "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors",
+          isRecording
+            ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            : "border border-border bg-card hover:bg-secondary disabled:text-muted-foreground",
         )}
-      </div>
-
-      <AnimatePresence>
-        {status !== "idle" && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className={cn(
-              "px-4 py-2 rounded-2xl text-sm font-medium flex items-center gap-2 shadow-sm border",
-              status === "success"
-                ? "bg-sahay-success/10 text-sahay-success border-sahay-success/20"
-                : status === "error"
-                  ? "bg-destructive/10 text-destructive border-destructive/20"
-                  : "bg-secondary text-foreground border-border",
-            )}
-          >
-            {status === "processing" && (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            )}
-            {status === "success" && <CheckCircle2 className="w-4 h-4" />}
-            {status === "error" && <AlertCircle className="w-4 h-4" />}
-            <span>{message}</span>
-          </motion.div>
+      >
+        {isRecording ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+      </button>
+      <p
+        role="status"
+        className={cn(
+          "max-w-44 text-right text-sm font-medium empty:hidden",
+          status === "success"
+            ? "text-success"
+            : status === "error"
+              ? "text-destructive"
+              : "text-muted-foreground",
         )}
-      </AnimatePresence>
+      >
+        {message}
+      </p>
     </div>
   );
 }
