@@ -1,278 +1,126 @@
-"use client";
-
 /**
  * @file pill-visualizer.tsx
- * @description High-contrast, realistic pill visualizer tailored for elderly care receivers.
- * Renders the exact color, shape, and 3D pill appearance chosen by the caregiver,
- * along with a clear readable text badge (e.g. "Yellow • Oval Tablet").
+ * @description Draws a medicine in the colour and shape the caregiver chose, so
+ * it can be recognised without reading the name.
  */
 
 import { type MedicationColor, type MedicationShape } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-interface PillVisualizerProps {
+/** Fill, shaded underside and outline for each pill colour. */
+const COLORS: Record<
+  MedicationColor,
+  { fill: string; shade: string; line: string; label: string }
+> = {
+  white: { fill: "#fbfaf7", shade: "#e4e1d9", line: "#b9b4a8", label: "White" },
+  blue: { fill: "#7fb2dc", shade: "#5c93c2", line: "#3f7099", label: "Blue" },
+  pink: { fill: "#eda9b8", shade: "#d98a9c", line: "#a95f71", label: "Pink" },
+  yellow: { fill: "#f2d06b", shade: "#dcb448", line: "#a5822a", label: "Yellow" },
+  orange: { fill: "#ec9f5b", shade: "#d3833d", line: "#9b5c26", label: "Orange" },
+  green: { fill: "#8fc09a", shade: "#6ea47a", line: "#4a7a56", label: "Green" },
+  red: { fill: "#d5675f", shade: "#b84d46", line: "#86342f", label: "Red" },
+};
+
+const SHAPES: Record<
+  MedicationShape,
+  { w: number; h: number; r: number; label: string }
+> = {
+  round: { w: 60, h: 60, r: 30, label: "round tablet" },
+  oval: { w: 84, h: 52, r: 26, label: "oval tablet" },
+  capsule: { w: 92, h: 38, r: 19, label: "capsule" },
+  rectangle: { w: 84, h: 40, r: 12, label: "oblong tablet" },
+};
+
+/** "White oval tablet" */
+function describePill(color: MedicationColor, shape: MedicationShape) {
+  return `${(COLORS[color] || COLORS.white).label} ${(SHAPES[shape] || SHAPES.oval).label}`;
+}
+
+interface PillProps {
   color?: MedicationColor;
   shape?: MedicationShape;
-  size?: "sm" | "md" | "lg" | "xl";
-  showLabel?: boolean;
   className?: string;
 }
 
-const COLOR_MAP: Record<
-  MedicationColor,
-  {
-    bg: string;
-    border: string;
-    shadow: string;
-    text: string;
-    badgeBg: string;
-    badgeBorder: string;
-    dotEmoji: string;
-    label: string;
-  }
-> = {
-  white: {
-    bg: "from-slate-50 via-white to-slate-200",
-    border: "border-slate-300 dark:border-slate-600",
-    shadow: "shadow-slate-400/30",
-    text: "text-slate-800 dark:text-slate-100",
-    badgeBg: "bg-slate-100 dark:bg-slate-800",
-    badgeBorder: "border-slate-300 dark:border-slate-700",
-    dotEmoji: "⚪",
-    label: "White",
-  },
-  blue: {
-    bg: "from-sky-300 via-sky-400 to-blue-500",
-    border: "border-blue-400 dark:border-blue-600",
-    shadow: "shadow-blue-500/40",
-    text: "text-blue-900 dark:text-blue-200",
-    badgeBg: "bg-blue-50 dark:bg-blue-950/50",
-    badgeBorder: "border-blue-200 dark:border-blue-800",
-    dotEmoji: "🔵",
-    label: "Blue",
-  },
-  pink: {
-    bg: "from-pink-300 via-pink-400 to-rose-500",
-    border: "border-pink-400 dark:border-pink-600",
-    shadow: "shadow-pink-500/40",
-    text: "text-pink-900 dark:text-pink-200",
-    badgeBg: "bg-pink-50 dark:bg-pink-950/50",
-    badgeBorder: "border-pink-200 dark:border-pink-800",
-    dotEmoji: "🌸",
-    label: "Pink",
-  },
-  yellow: {
-    bg: "from-amber-200 via-yellow-300 to-amber-400",
-    border: "border-amber-400 dark:border-amber-500",
-    shadow: "shadow-amber-400/50",
-    text: "text-amber-900 dark:text-amber-200",
-    badgeBg: "bg-amber-50 dark:bg-amber-950/50",
-    badgeBorder: "border-amber-200 dark:border-amber-800",
-    dotEmoji: "🟡",
-    label: "Yellow",
-  },
-  orange: {
-    bg: "from-amber-400 via-orange-400 to-orange-500",
-    border: "border-orange-400 dark:border-orange-600",
-    shadow: "shadow-orange-500/40",
-    text: "text-orange-900 dark:text-orange-200",
-    badgeBg: "bg-orange-50 dark:bg-orange-950/50",
-    badgeBorder: "border-orange-200 dark:border-orange-800",
-    dotEmoji: "🟠",
-    label: "Orange",
-  },
-  green: {
-    bg: "from-emerald-300 via-emerald-400 to-green-500",
-    border: "border-emerald-400 dark:border-emerald-600",
-    shadow: "shadow-emerald-500/40",
-    text: "text-emerald-900 dark:text-emerald-200",
-    badgeBg: "bg-emerald-50 dark:bg-emerald-950/50",
-    badgeBorder: "border-emerald-200 dark:border-emerald-800",
-    dotEmoji: "🟢",
-    label: "Green",
-  },
-  red: {
-    bg: "from-rose-400 via-red-500 to-rose-600",
-    border: "border-rose-500 dark:border-rose-700",
-    shadow: "shadow-rose-600/40",
-    text: "text-rose-950 dark:text-rose-200",
-    badgeBg: "bg-rose-50 dark:bg-rose-950/50",
-    badgeBorder: "border-rose-200 dark:border-rose-800",
-    dotEmoji: "🔴",
-    label: "Red",
-  },
-};
+/** The pill drawing on its own. Size it with a width class. */
+export function PillIcon({ color = "yellow", shape = "oval", className }: PillProps) {
+  const c = COLORS[color] || COLORS.white;
+  const s = SHAPES[shape] || SHAPES.oval;
+  const x = 50 - s.w / 2;
+  const y = 34 - s.h / 2;
+  const body = { x, y, width: s.w, height: s.h, rx: s.r };
+  const clip = `pill-${shape}`;
 
-const SHAPE_LABELS: Record<MedicationShape, string> = {
-  round: "Round Tablet",
-  oval: "Oval Tablet",
-  capsule: "Capsule",
-  rectangle: "Oblong Tab",
-};
+  return (
+    <svg
+      viewBox="0 0 100 72"
+      role="img"
+      aria-label={describePill(color, shape)}
+      className={cn("shrink-0", className)}
+    >
+      <defs>
+        <clipPath id={clip}>
+          <rect {...body} />
+        </clipPath>
+      </defs>
+      <ellipse cx="50" cy={y + s.h + 1} rx={s.w * 0.42} ry="3.5" fill="#000" opacity="0.12" />
+      <g clipPath={`url(#${clip})`}>
+        <rect {...body} fill={c.shade} />
+        <rect {...body} y={y - 5} fill={c.fill} />
+        {shape === "capsule" && (
+          <rect x={50} y={y} width={s.w / 2} height={s.h} fill="#fff" opacity="0.55" />
+        )}
+      </g>
+      {/* Score line, or the seam where the two halves of a capsule meet. */}
+      <line
+        x1="50"
+        x2="50"
+        y1={shape === "capsule" ? y : y + 8}
+        y2={shape === "capsule" ? y + s.h : y + s.h - 10}
+        stroke={c.line}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+      <rect {...body} fill="none" stroke={c.line} strokeWidth="1.5" />
+    </svg>
+  );
+}
 
+const PILL_WIDTHS = { sm: "w-16", md: "w-28", lg: "w-36", xl: "w-52 sm:w-60" };
+
+/** The pill drawing with its description underneath. */
 export function PillVisualizer({
   color = "yellow",
   shape = "oval",
   size = "lg",
   showLabel = true,
   className,
-}: PillVisualizerProps) {
-  const c = COLOR_MAP[color] || COLOR_MAP.white;
-  const shapeLabel = SHAPE_LABELS[shape] || "Tablet";
-
-  // Size dimensions for container and pill (tuned for elderly visibility)
-  const sizeConfig = {
-    sm: { container: "w-16 h-16", pillRound: "w-9 h-9", pillOval: "w-11 h-7", pillCap: "w-12 h-6", pillRect: "w-11 h-6", text: "text-xs" },
-    md: { container: "w-24 h-24", pillRound: "w-14 h-14", pillOval: "w-18 h-10", pillCap: "w-20 h-9", pillRect: "w-18 h-9", text: "text-sm" },
-    lg: { container: "w-36 h-36", pillRound: "w-20 h-20", pillOval: "w-26 h-14", pillCap: "w-28 h-12", pillRect: "w-26 h-13", text: "text-base" },
-    xl: { container: "w-52 h-52 sm:w-60 sm:h-60", pillRound: "w-32 h-32 sm:w-36 sm:h-36", pillOval: "w-40 h-24 sm:w-48 sm:h-28", pillCap: "w-44 h-20 sm:w-50 sm:h-22", pillRect: "w-40 h-22 sm:w-46 sm:h-24", text: "text-base sm:text-lg" },
-  }[size];
-
+}: PillProps & { size?: keyof typeof PILL_WIDTHS; showLabel?: boolean }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center", className)}>
-      {/* Pill 3D Illustration Container */}
-      <div
-        className={cn(
-          "rounded-3xl flex items-center justify-center relative p-3 bg-muted/30 border-2 border-border/80 shadow-md",
-          sizeConfig.container
-        )}
-      >
-        {/* Soft background glow matching color */}
-        <div
-          className={cn(
-            "absolute inset-3 rounded-full opacity-35 blur-xl -z-10 bg-gradient-to-br",
-            c.bg
-          )}
-        />
-
-        {/* Shape: Round */}
-        {shape === "round" && (
-          <div
-            className={cn(
-              "rounded-full bg-gradient-to-br border-2 shadow-lg relative flex items-center justify-center overflow-hidden transition-all",
-              c.bg,
-              c.border,
-              c.shadow,
-              sizeConfig.pillRound
-            )}
-          >
-            {/* Top Gloss Reflection */}
-            <div className="absolute top-1 left-2 right-2 h-1/3 bg-white/40 rounded-full blur-[1px]" />
-            {/* Center Debossed Score Line */}
-            <div className="w-full h-[2px] bg-black/15 shadow-[0_1px_1px_rgba(255,255,255,0.4)]" />
-          </div>
-        )}
-
-        {/* Shape: Oval */}
-        {shape === "oval" && (
-          <div
-            className={cn(
-              "rounded-full bg-gradient-to-br border-2 shadow-lg relative flex items-center justify-center overflow-hidden transition-all",
-              c.bg,
-              c.border,
-              c.shadow,
-              sizeConfig.pillOval
-            )}
-          >
-            {/* Top Gloss Reflection */}
-            <div className="absolute top-1 left-3 right-3 h-1/3 bg-white/45 rounded-full blur-[1px]" />
-            {/* Center Debossed Score Line */}
-            <div className="w-[2px] h-full bg-black/15 shadow-[1px_0_1px_rgba(255,255,255,0.4)]" />
-          </div>
-        )}
-
-        {/* Shape: Capsule */}
-        {shape === "capsule" && (
-          <div
-            className={cn(
-              "rounded-full bg-gradient-to-br border-2 shadow-lg relative flex items-center justify-between overflow-hidden transition-all",
-              c.bg,
-              c.border,
-              c.shadow,
-              sizeConfig.pillCap
-            )}
-          >
-            {/* Top Gloss Reflection */}
-            <div className="absolute top-1 left-3 right-3 h-2/5 bg-white/40 rounded-full blur-[1px]" />
-            {/* Two-tone Cap Seam */}
-            <div className="w-1/2 h-full bg-black/10 border-r-2 border-white/50" />
-            <div className="w-1/2 h-full bg-white/10" />
-          </div>
-        )}
-
-        {/* Shape: Rectangle / Oblong Tab */}
-        {shape === "rectangle" && (
-          <div
-            className={cn(
-              "rounded-xl bg-gradient-to-br border-2 shadow-lg relative flex items-center justify-center overflow-hidden transition-all",
-              c.bg,
-              c.border,
-              c.shadow,
-              sizeConfig.pillRect
-            )}
-          >
-            {/* Top Gloss Reflection */}
-            <div className="absolute top-1 left-2 right-2 h-1/3 bg-white/40 rounded-lg blur-[1px]" />
-            {/* Center Debossed Score Line */}
-            <div className="w-[2px] h-full bg-black/15 shadow-[1px_0_1px_rgba(255,255,255,0.4)]" />
-          </div>
-        )}
-      </div>
-
-      {/* Pill Visual Label Tag */}
-      {showLabel && (
-        <div
-          className={cn(
-            "mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border font-bold shadow-xs",
-            c.badgeBg,
-            c.badgeBorder,
-            c.text,
-            sizeConfig.text
-          )}
-        >
-          <span>{c.dotEmoji}</span>
-          <span>{c.label} • {shapeLabel}</span>
-        </div>
-      )}
+    <div className={cn("flex flex-col items-center", className)}>
+      <PillIcon color={color} shape={shape} className={PILL_WIDTHS[size]} />
+      {showLabel && <PillBadge color={color} shape={shape} size={size === "xl" ? "lg" : "sm"} />}
     </div>
   );
 }
 
-/**
- * PillBadge component for compact inline visual display (color dot + color name + shape name).
- */
+/** "White oval tablet" as plain text, for captions under a photo. */
 export function PillBadge({
   color = "yellow",
   shape = "oval",
-  className,
   size = "md",
-}: {
-  color?: MedicationColor;
-  shape?: MedicationShape;
-  className?: string;
-  size?: "sm" | "md" | "lg";
-}) {
-  const c = COLOR_MAP[color] || COLOR_MAP.white;
-  const shapeLabel = SHAPE_LABELS[shape] || "Tablet";
-  const sizeClasses = {
-    sm: "px-2.5 py-0.5 text-xs font-semibold",
-    md: "px-3.5 py-1 text-sm sm:text-base font-bold",
-    lg: "px-4 py-1.5 text-base sm:text-lg font-extrabold",
-  }[size];
-
+  className,
+}: PillProps & { size?: "sm" | "md" | "lg" }) {
   return (
-    <div
+    <p
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border shadow-xs tracking-tight",
-        c.badgeBg,
-        c.badgeBorder,
-        c.text,
-        sizeClasses,
-        className
+        "text-muted-foreground",
+        { sm: "text-sm", md: "text-base", lg: "text-lg" }[size],
+        className,
       )}
     >
-      <span>{c.dotEmoji}</span>
-      <span>{c.label} • {shapeLabel}</span>
-    </div>
+      {describePill(color, shape)}
+    </p>
   );
 }
