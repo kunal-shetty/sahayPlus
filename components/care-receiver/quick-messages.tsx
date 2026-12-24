@@ -2,37 +2,27 @@
 
 /**
  * @file quick-messages.tsx
- * @description The Quick Messages interface for Care Receivers.
- * Allows elderly users to quickly communicate common needs or statuses to
- * their caregiver via a set of pre-defined "tap-to-send" buttons or a
- * custom text input. Features high-contrast buttons and immediate visual feedback.
+ * @description Messages from the care receiver to the caregiver: tap a ready-made
+ * one, or type. Messages that say a medicine was taken also mark it as taken.
  */
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { useSahay } from "@/lib/sahay-context";
-import { ArrowLeft, Send, Check, MessageCircle, Pill } from "lucide-react";
+import { ArrowLeft, Send, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { playSuccessChime } from "@/lib/audio-chime";
-import { matchMedicationFromTranscript } from "@/lib/voice-matcher";
+import type { Medication } from "@/lib/types";
+import { matchMedicationFromTranscript, saysTaken } from "@/lib/voice-matcher";
 
-/**
- * Props for the QuickMessages component.
- * @interface QuickMessagesProps
- * @property {() => void} onClose - Callback to close the messages screen and return to home.
- */
 interface QuickMessagesProps {
+  isNight?: boolean;
+  /** The dose shown on the home screen, which "I took my medicine" refers to. */
+  dueMedication?: Medication | null;
+  /** Returns to the home screen. */
   onClose: () => void;
 }
 
-/**
- * QuickMessages component.
- * Provides a streamlined messaging experience for care receivers,
- * reducing the friction of typing by offering a library of quick-send options.
- *
- * @param {QuickMessagesProps} props - Component props.
- * @returns {JSX.Element} The messaging interface.
- */
-export function QuickMessages({ onClose }: QuickMessagesProps) {
+export function QuickMessages({ isNight = false, dueMedication, onClose }: QuickMessagesProps) {
   const { data, sendMessage, markMedicationTaken } = useSahay();
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [loggedMedication, setLoggedMedication] = useState<string | null>(null);
@@ -79,8 +69,10 @@ export function QuickMessages({ onClose }: QuickMessagesProps) {
         lower.includes("dawai le li");
 
       if (isIntakeMsg) {
-        // Find the active pending / untaken medication
-        const pendingMed = data.medications.find((m) => !m.taken);
+        const pendingMed =
+          dueMedication && !dueMedication.taken
+            ? dueMedication
+            : data.medications.find((m) => !m.taken);
         if (pendingMed) {
           markMedicationTaken(pendingMed.id, true);
           loggedName = pendingMed.name;
@@ -105,7 +97,7 @@ export function QuickMessages({ onClose }: QuickMessagesProps) {
 
       let loggedName: string | null = null;
       const match = matchMedicationFromTranscript(msg, data.medications);
-      if (match.intent === "mark_taken" && match.matchedMed && !match.matchedMed.taken) {
+      if (saysTaken(msg) && match.intent === "mark_taken" && match.matchedMed && !match.matchedMed.taken) {
         markMedicationTaken(match.matchedMed.id, true);
         loggedName = match.matchedMed.name;
         playSuccessChime();
@@ -117,195 +109,99 @@ export function QuickMessages({ onClose }: QuickMessagesProps) {
     }
   };
 
-  /**
-   * Success View.
-   * Rendered after a message has been successfully sent, providing clear
-   * confirmation of what was sent and who will receive it.
-   */
+  /** Confirms what was sent, and whether a dose was marked as taken. */
   if (sentMessage) {
     return (
-      <main className="min-h-screen flex flex-col bg-sahay-sage-light p-6">
-        <div className="flex-1 flex flex-col items-center justify-center max-w-md mx-auto w-full">
-          <motion.div
-            className="w-24 h-24 rounded-full bg-sahay-success/20 flex items-center justify-center mb-6"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          >
-            <motion.div
-              initial={{ scale: 0, rotate: -45 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ delay: 0.2, type: "spring", stiffness: 400 }}
-            >
-              <Check className="w-12 h-12 text-sahay-success" />
-            </motion.div>
-          </motion.div>
-
-          <motion.h1
-            className="text-2xl font-semibold text-foreground mb-3 text-center"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            Message sent
-          </motion.h1>
-          <motion.p
-            className="text-xl text-muted-foreground text-center mb-2"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-          >
-            {caregiverName} will see:
-          </motion.p>
-          <motion.p
-            className="text-lg text-foreground text-center bg-card rounded-xl px-6 py-4 border-2 border-border shadow-sm"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-          >
-            &quot;{sentMessage}&quot;
-          </motion.p>
+      <main
+        className={cn(
+          "flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-center text-foreground",
+          isNight && "dark",
+        )}
+      >
+        <div className="w-full max-w-md">
+          <Check className="mx-auto mb-4 h-16 w-16 text-success" />
+          <h1 className="text-3xl font-semibold">Message sent</h1>
+          <p className="mt-1 text-xl text-muted-foreground">to {caregiverName}</p>
+          <p className="mt-6 rounded-xl border border-border bg-card px-6 py-4 text-xl break-words">
+            {sentMessage}
+          </p>
 
           {loggedMedication && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.55 }}
-              className="mt-4 px-4 py-3 rounded-2xl bg-emerald-500/15 border-2 border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-center font-bold text-base sm:text-lg flex items-center justify-center gap-2 shadow-xs"
-            >
-              <Pill className="w-5 h-5 text-emerald-600 shrink-0" />
-              <span>Marked {loggedMedication} as taken in your schedule!</span>
-            </motion.div>
+            <p className="mt-4 text-lg font-semibold text-success">
+              Marked {loggedMedication} as taken
+            </p>
           )}
 
-          <motion.div
-            className="flex flex-col gap-3 mt-8 w-full"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6 }}
-          >
+          <div className="mt-8 space-y-3">
             <button
+              type="button"
+              onClick={onClose}
+              className="w-full rounded-xl bg-primary py-4 text-xl font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Done
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setSentMessage(null);
                 setLoggedMedication(null);
               }}
-              className="w-full py-4 bg-secondary text-foreground text-lg font-medium rounded-xl
-                       touch-manipulation active:scale-[0.98] transition-all
-                       focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-xl border border-border bg-card py-4 text-xl font-medium transition-colors touch-manipulation hover:bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Send another message
             </button>
-            <button
-              onClick={onClose}
-              className="w-full py-4 bg-primary text-primary-foreground text-lg font-medium rounded-xl
-                       touch-manipulation active:scale-[0.98] transition-all
-                       focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              Done
-            </button>
-          </motion.div>
+          </div>
         </div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen flex flex-col bg-background p-6">
-      {/* Header */}
-      <motion.button
-        onClick={onClose}
-        className="w-14 h-14 rounded-xl bg-secondary flex items-center justify-center mb-6
-                 hover:bg-secondary/80 active:scale-95 transition-all
-                 touch-manipulation focus:outline-none focus:ring-2 focus:ring-ring"
-        aria-label="Go back"
-        initial={{ opacity: 0, x: -10 }}
-        animate={{ opacity: 1, x: 0 }}
-      >
-        <ArrowLeft className="w-6 h-6 text-foreground" />
-      </motion.button>
-
-      <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
-        <motion.div
-          className="flex items-center gap-3 mb-6"
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
+    <main className={cn("min-h-dvh bg-background text-foreground", isNight && "dark")}>
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6 sm:px-6">
+        <button
+          type="button"
+          onClick={onClose}
+          className="mb-6 flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-card transition-colors touch-manipulation hover:bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Go back"
         >
-          <div className="w-14 h-14 rounded-full bg-sahay-sage-light flex items-center justify-center">
-            <MessageCircle className="w-7 h-7 text-sahay-sage" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-semibold text-foreground">
-              Send a message
-            </h1>
-            <p className="text-muted-foreground">to {caregiverName}</p>
-          </div>
-        </motion.div>
+          <ArrowLeft className="h-6 w-6" />
+        </button>
 
-        {/* Quick message buttons */}
-        <motion.p
-          className="text-lg font-medium text-foreground mb-3"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.15 }}
-        >
-          Tap to send
-        </motion.p>
-        <div className="space-y-3 mb-8">
-          <AnimatePresence>
-            {quickMessages.map((message, index) => (
-              <motion.button
-                key={index}
-                onClick={() => handleSendQuick(message, index)}
-                className={`w-full p-5 bg-card border-2 rounded-xl text-left
-                         transition-all touch-manipulation focus:outline-none focus:ring-2 focus:ring-ring
-                         ${
-                           sendingIndex === index
-                             ? "border-sahay-sage bg-sahay-sage-light scale-[0.98]"
-                             : "border-border hover:border-sahay-sage/50 active:bg-sahay-sage-light"
-                         }`}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.05 * index + 0.2, duration: 0.3 }}
-                whileTap={{ scale: 0.97 }}
-                disabled={sendingIndex !== null}
-              >
-                <div className="flex items-center gap-3">
-                  <p className="text-xl text-foreground flex-1">{message}</p>
-                  {sendingIndex === index && (
-                    <motion.div
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: "spring", stiffness: 500 }}
-                    >
-                      <Check className="w-5 h-5 text-sahay-sage" />
-                    </motion.div>
-                  )}
-                </div>
-              </motion.button>
-            ))}
-          </AnimatePresence>
+        <h1 className="text-3xl font-semibold">Send a message</h1>
+        <p className="mb-6 mt-1 text-xl text-muted-foreground">
+          to {caregiverName}. Tap one to send it.
+        </p>
+
+        <div className="mb-8 space-y-3">
+          {quickMessages.map((message, index) => (
+            <button
+              key={index}
+              type="button"
+              onClick={() => handleSendQuick(message, index)}
+              disabled={sendingIndex !== null}
+              className={cn(
+                "flex min-h-16 w-full items-center gap-3 rounded-xl border bg-card px-5 py-4 text-left text-xl transition-colors touch-manipulation outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                sendingIndex === index ? "border-primary bg-primary/10" : "border-border hover:bg-secondary",
+              )}
+            >
+              <span className="flex-1">{message}</span>
+              {sendingIndex === index && <Check className="h-6 w-6 shrink-0 text-primary" />}
+            </button>
+          ))}
         </div>
 
-        {/* Custom message input area */}
-        <motion.div
-          className="mt-auto"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
-          <p className="text-lg font-medium text-foreground mb-3">
+        <div className="mt-auto">
+          <label htmlFor="custom-message" className="mb-2 block text-lg font-medium">
             Or write your own
-          </p>
+          </label>
           <div className="flex gap-3">
             <input
+              id="custom-message"
               type="text"
               value={customMessage}
               onChange={(e) => setCustomMessage(e.target.value)}
-              placeholder="Type a message..."
-              className="flex-1 px-5 py-4 text-lg bg-input border-2 border-border rounded-xl
-                       focus:outline-none focus:border-sahay-sage focus:ring-2 focus:ring-sahay-sage/20
-                       transition-all"
+              className="h-14 min-w-0 flex-1 rounded-xl border border-border bg-card px-4 text-lg focus:outline-none focus:ring-2 focus:ring-ring"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -313,19 +209,17 @@ export function QuickMessages({ onClose }: QuickMessagesProps) {
                 }
               }}
             />
-            <motion.button
+            <button
+              type="button"
               onClick={handleSendCustom}
               disabled={!customMessage.trim()}
-              className="w-14 h-14 rounded-xl bg-sahay-sage flex items-center justify-center
-                       touch-manipulation disabled:opacity-40 flex-shrink-0
-                       focus:outline-none focus:ring-2 focus:ring-ring transition-all"
-              whileTap={{ scale: 0.9 }}
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors touch-manipulation disabled:bg-secondary disabled:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Send"
             >
-              <Send className="w-6 h-6 text-primary-foreground" />
-            </motion.button>
+              <Send className="h-6 w-6" />
+            </button>
           </div>
-        </motion.div>
+        </div>
       </div>
     </main>
   );
