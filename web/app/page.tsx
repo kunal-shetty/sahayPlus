@@ -4,8 +4,8 @@
  * @file page.tsx
  * @description Entry point for the Sahay+ application.
  * This page handles the initial routing logic, determining whether a user
- * should be directed to onboarding, login, care-code linking, or their
- * respective dashboard based on their authentication and relationship status.
+ * should be directed to onboarding, login, care-code linking, or the
+ * dashboard based on their authentication and relationship status.
  */
 
 import { useEffect } from "react";
@@ -45,22 +45,14 @@ export default function Home() {
       return;
     }
 
-    // 3. Redirect to care-code linking if user is not yet linked to a relationship
-    if (!user.care_relationship_id) {
-      router.push("/care-code");
+    // 3. The web app is for caregivers; care receivers use the Android app
+    if (user.role !== "caregiver") {
+      router.push("/get-app");
       return;
     }
 
-    // 4. Route based on user role
-    if (user.role === "caregiver") {
-      // The dashboard is responsive, so it is the caregiver home on every screen size
-      router.push("/dashboard");
-    } else if (user.role === "care_receiver") {
-      router.push("/care-receiver");
-    } else {
-      // Fallback to login for unknown roles
-      router.push("/login");
-    }
+    // 4. Link to someone first, then the dashboard
+    router.push(user.care_relationship_id ? "/dashboard" : "/care-code");
   }, [user, isLoading, isDataLoading, router]);
 
   return <LoadingScreen />;
