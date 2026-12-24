@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { notify } from "@/lib/push";
 import {
     errorResponse,
     HttpError,
@@ -46,16 +47,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
                 .eq("id", member.id);
             if (error) throw error;
 
-            logIfError(
-                "notify approved member",
-                await supabase.from("notifications").insert({
-                    user_id: userId,
-                    type: "message",
-                    title: "You're in",
-                    body: `${user.name} approved you as a caregiver.`,
-                    sent_at: new Date().toISOString(),
-                }),
-            );
+            await notify([userId], {
+                type: "message",
+                title: "You're in",
+                body: `${user.name} approved you as a caregiver.`,
+            });
             return NextResponse.json({ message: "Caregiver approved" });
         }
 
