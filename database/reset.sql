@@ -77,6 +77,6 @@ drop type if exists public.caregiver_status    cascade;
 drop type if exists public.user_role           cascade;
 
 -- =============================================================================
--- NEXT STEP: open supabase/schema.sql and run it in this same editor session
+-- NEXT STEP: open database/schema.sql and run it in this same editor session
 -- to recreate all tables, types, policies, and triggers from scratch.
 -- =============================================================================
