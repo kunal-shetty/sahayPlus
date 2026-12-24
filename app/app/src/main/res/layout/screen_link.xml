@@ -1,0 +1,13 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page">
+        <ImageButton android:id="@+id/back" style="@style/Round" android:contentDescription="Back" android:src="@drawable/ic_back" />
+        <ImageView android:layout_width="220dp" android:layout_height="220dp" android:importantForAccessibility="no" android:src="@drawable/art_home" android:layout_gravity="center" />
+        <TextView style="@style/T.H1" android:text="Connect to someone" android:layout_marginTop="8dp" />
+        <TextView style="@style/T.Mute" android:text="Ask them to open Sahay+ on their phone and read you the care code on the first screen." android:layout_marginTop="6dp" />
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Care code">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/code" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapCharacters" android:textSize="18sp" android:maxLength="6" android:letterSpacing="0.2" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/go" style="@style/Btn" android:text="Connect" android:layout_marginTop="16dp" app:icon="@drawable/ic_heart" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/out" style="@style/Btn.Text" android:text="Sign out" android:layout_gravity="center" android:layout_marginTop="8dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
