@@ -1,0 +1,26 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page" android:gravity="center_vertical" android:padding="28dp">
+        <ImageView android:layout_width="64dp" android:layout_height="64dp" android:importantForAccessibility="no" android:src="@drawable/logo" />
+        <TextView android:id="@+id/title" style="@style/T.Big" android:text="Welcome back" android:layout_marginTop="16dp" android:textSize="32sp" />
+        <TextView style="@style/T.Mute" android:text="Care for each other, every day." android:layout_marginTop="4dp" android:layout_marginBottom="14dp" />
+        <LinearLayout android:id="@+id/fresh" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/role" android:layout_width="match_parent" android:layout_height="wrap_content" app:checkedButton="@id/isCaregiver" app:selectionRequired="true" app:singleSelection="true">
+                <Button android:id="@+id/isCaregiver" style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="60dp" android:textSize="16sp" android:text="I give care" />
+                <Button android:id="@+id/isReceiver" style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="60dp" android:textSize="16sp" android:text="I receive care" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <TextView android:id="@+id/explain" style="@style/T.Small" android:layout_marginTop="8dp" />
+            <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Your name">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textPersonName" android:textSize="18sp" android:autofillHints="personName" />
+            </com.google.android.material.textfield.TextInputLayout>
+        </LinearLayout>
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Email">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/email" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textEmailAddress" android:textSize="18sp" android:autofillHints="emailAddress" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Password" app:endIconMode="password_toggle">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/password" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textPassword" android:textSize="18sp" android:autofillHints="password" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <TextView android:id="@+id/error" style="@style/T" android:textColor="@color/bad" android:layout_marginTop="10dp" android:accessibilityLiveRegion="assertive" android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/go" style="@style/Btn" android:text="Sign in" android:layout_marginTop="20dp" app:icon="@drawable/ic_next" app:iconGravity="textEnd" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/swap" style="@style/Btn.Text" android:text="Create an account" android:layout_gravity="center" android:layout_marginTop="8dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
