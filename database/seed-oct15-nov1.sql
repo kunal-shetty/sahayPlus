@@ -4,7 +4,7 @@
 -- Caregiver     : Kunal  (a145aa99-d6a4-4981-9582-f481d3226236)
 -- Alt caregiver : sakshi (73be6466-d69a-4184-bcd4-7160cd5d331e)
 --
--- Run AFTER supabase/full-reset.sql. auth.users must still contain the
+-- Run AFTER database/full-reset.sql. auth.users must still contain the
 -- three ids above (public.users.id references auth.users.id).
 --
 -- Login: all three demo accounts get the password  Sahay@2026
