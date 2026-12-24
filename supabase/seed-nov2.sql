@@ -189,8 +189,8 @@ where not exists (
 -- -----------------------------------------------------------------------------
 -- 7. Caregiver notifications for doses Harsh confirmed himself
 -- -----------------------------------------------------------------------------
-insert into public.notifications (user_id, title, body, created_at, sent_at)
-select 'a145aa99-d6a4-4981-9582-f481d3226236', 'Medication Taken',
+insert into public.notifications (user_id, type, title, body, created_at, sent_at)
+select 'a145aa99-d6a4-4981-9582-f481d3226236', 'medication_taken'::notification_type, 'Medication Taken',
        'Harsh took ' || m.name, l.taken_at + interval '2 seconds', l.taken_at + interval '1 second'
 from public.medication_logs l
 join public.medications m on m.id = l.medication_id
