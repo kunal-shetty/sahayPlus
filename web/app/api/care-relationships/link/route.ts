@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { notify } from "@/lib/push";
 import {
     enforceRateLimit,
     errorResponse,
     HttpError,
-    logIfError,
     requireUser,
 } from "@/lib/server-auth";
 
@@ -130,16 +130,11 @@ export async function POST(req: NextRequest) {
         if (joinError && joinError.code !== "23505") throw joinError;
 
         // Let the primary caregiver know someone is waiting.
-        logIfError(
-            "notify primary of join request",
-            await supabase.from("notifications").insert({
-                user_id: relationship.caregiver_id,
-                type: "message",
-                title: "New caregiver request",
-                body: `${user.name} wants to help care for ${receiver.name}. Open Care Roles to approve.`,
-                sent_at: new Date().toISOString(),
-            }),
-        );
+        await notify([relationship.caregiver_id], {
+            type: "message",
+            title: "New caregiver request",
+            body: `${user.name} wants to help care for ${receiver.name}. Open your care team to approve.`,
+        });
 
         return NextResponse.json({
             status: "pending",
