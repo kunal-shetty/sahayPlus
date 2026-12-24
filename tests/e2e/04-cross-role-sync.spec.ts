@@ -24,7 +24,7 @@ test.describe('Phase 4: Real-Time Cross-Role Sync & Care Closure', () => {
     await expect(page.getByText('Metformin').first()).toBeVisible();
 
     // Verify streak and schedule container render correctly
-    await expect(page.getByText(/Current Streak/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Routine' })).toBeVisible();
   });
 
   test('Step 2: should perform peaceful end-of-day closure ritual', async ({ page }) => {
