@@ -1,13 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/main"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <WebView
-        android:id="@+id/webView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-</RelativeLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <TextView android:id="@+id/banner" style="@style/T.Small" android:background="@color/sun" android:textColor="@color/ink" android:padding="12dp" android:gravity="center" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+    <FrameLayout android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <com.google.android.material.bottomnavigation.BottomNavigationView android:id="@+id/nav" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/card" app:backgroundTint="@color/card" app:elevation="0dp" app:itemActiveIndicatorStyle="@null" app:itemTextAppearanceActive="@style/NavText" app:itemTextAppearanceInactive="@style/NavText" app:itemIconTint="@color/nav" app:itemTextColor="@color/nav" app:labelVisibilityMode="labeled" app:menu="@menu/nav" android:visibility="gone" />
+</LinearLayout>
