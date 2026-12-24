@@ -136,7 +136,8 @@ export function monitorBrowserErrors(page: Page): {
     const text = msg.text();
     if (type === 'error') {
       // Filter out non-fatal or expected mock noises (e.g. favicon or external analytics)
-      if (!text.includes('favicon') && !text.includes('chrome-extension')) {
+      // and Realtime, whose websocket can't be mocked and has no server here.
+      if (!text.includes('favicon') && !text.includes('chrome-extension') && !text.includes('/realtime/v1/websocket')) {
         errors.push(`[Console Error] ${text}`);
       }
     } else if (type === 'warning') {
