@@ -2,19 +2,12 @@
 
 /**
  * @file onboarding-flow.tsx
- * @description The OnboardingFlow component for Sahay+.
- * This component orchestrates the high-level introduction sequence for new users.
- * It manages a series of educational steps (Welcome, Features, Goals, and Ready)
- * using a state-driven navigation system.
- *
- * The flow utilizes `AnimatePresence` and custom Framer Motion variants to
- * create a seamless, slide-based transition between steps, providing a modern
- * and polished first impression of the application.
+ * @description The four-step introduction shown before sign in, with Back,
+ * Continue and Skip.
  */
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OnboardingWelcome } from "./onboarding-welcome";
 import { OnboardingFeatures } from "./onboarding-features";
@@ -83,7 +76,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
      */
     const variants = {
         enter: (direction: number) => ({
-            x: direction > 0 ? 300 : -300,
+            x: direction > 0 ? 24 : -24,
             opacity: 0,
         }),
         center: {
@@ -91,7 +84,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
             opacity: 1,
         },
         exit: (direction: number) => ({
-            x: direction < 0 ? 300 : -300,
+            x: direction < 0 ? 24 : -24,
             opacity: 0,
         }),
     };
@@ -102,16 +95,15 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
             <div className="flex justify-end p-4">
                 <Button
                     variant="ghost"
-                    size="sm"
                     onClick={onComplete}
-                    className="text-muted-foreground"
+                    className="h-12 px-4 text-base text-muted-foreground"
                 >
                     Skip
                 </Button>
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-hidden px-6">
+            <div className="flex-1 overflow-y-auto px-6">
                 <AnimatePresence mode="wait" custom={direction}>
                     <motion.div
                         key={currentStep}
@@ -120,10 +112,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                         initial="enter"
                         animate="center"
                         exit="exit"
-                        transition={{
-                            x: { type: "spring", stiffness: 300, damping: 30 },
-                            opacity: { duration: 0.2 },
-                        }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                         className="h-full"
                     >
                         <CurrentStepComponent />
@@ -132,21 +121,19 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
             </div>
 
             {/* Progress dots and navigation */}
-            <div className="p-6">
+            <div className="mx-auto w-full max-w-md p-6">
                 {/* Progress dots */}
-                <div className="mb-6 flex justify-center gap-2">
+                <div
+                    role="img"
+                    aria-label={`Step ${currentStep + 1} of ${STEPS.length}`}
+                    className="mb-6 flex justify-center gap-2"
+                >
                     {STEPS.map((_, index) => (
-                        <motion.div
+                        <div
                             key={index}
-                            className={`h-2 rounded-full transition-all duration-300 ${
-                                index === currentStep
-                                    ? "w-6 bg-primary"
-                                    : "w-2 bg-muted"
+                            className={`h-2 w-2 rounded-full ${
+                                index === currentStep ? "bg-primary" : "bg-muted-foreground/40"
                             }`}
-                            initial={false}
-                            animate={{
-                                scale: index === currentStep ? 1 : 0.8,
-                            }}
                         />
                     ))}
                 </div>
@@ -158,24 +145,13 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                             variant="outline"
                             size="lg"
                             onClick={goPrev}
-                            className="flex-1 bg-transparent"
+                            className="h-14 flex-1 rounded-xl text-lg"
                         >
-                            <ChevronLeft className="mr-2 h-4 w-4" />
                             Back
                         </Button>
                     )}
-                    <Button size="lg" onClick={goNext} className="flex-1">
-                        {currentStep === STEPS.length - 1 ? (
-                            <>
-                                <Sparkles className="mr-2 h-4 w-4" />
-                                Get Started
-                            </>
-                        ) : (
-                            <>
-                                Continue
-                                <ChevronRight className="ml-2 h-4 w-4" />
-                            </>
-                        )}
+                    <Button size="lg" onClick={goNext} className="h-14 flex-1 rounded-xl text-lg">
+                        {currentStep === STEPS.length - 1 ? "Get started" : "Continue"}
                     </Button>
                 </div>
             </div>
