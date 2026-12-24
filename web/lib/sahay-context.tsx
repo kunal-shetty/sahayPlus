@@ -33,7 +33,7 @@ import {
 import { api, type CircleSummary } from './api'
 import { authFetch } from './auth-fetch'
 import { toLocalDateString } from './utils'
-import { showNotification } from './notifications'
+import { showNotification, turnOffPush } from './notifications'
 import { supabase } from './supabase-client'
 import {
   encodeMedicationNotes,
@@ -42,7 +42,7 @@ import {
   getLocalMedMeta,
   stripAllMeta,
 } from './medication-meta'
-import { stopCaregiverEmergencySiren, stopHeartbeatPulse } from './audio-chime'
+import { stopCaregiverEmergencySiren } from './audio-chime'
 
 /**
  * @file sahay-context.tsx
@@ -96,8 +96,8 @@ interface SahayContextValue {
   user: SahayUser | null
   /** Signs in with email + password. Throws with a readable message on failure. */
   signIn: (email: string, password: string) => Promise<void>
-  /** Creates an account and signs in. */
-  signUp: (details: { email: string; password: string; name: string; role: 'caregiver' | 'care_receiver' }) => Promise<void>
+  /** Creates a caregiver account and signs in. Care receivers sign up in the Android app. */
+  signUp: (details: { email: string; password: string; name: string }) => Promise<void>
   /** Signs out and clears state. */
   logout: () => void
   /**
@@ -216,25 +216,10 @@ interface SahayContextValue {
   /** Calculates adherence rates for the last 7 days. */
   getWeeklyAdherence: () => { day: string; taken: number; total: number }[]
 
-  // Safety check
-  /** Triggers a safety check request (either automatically via motion or manually). */
-  triggerSafetyCheck: (by: 'motion' | 'manual') => void
-  /** Dismisses an active safety check. */
-  dismissSafetyCheck: () => void
-  /** Escalates a safety check to the caregiver if the receiver doesn't respond. */
-  escalateSafetyCheck: () => void
 
   // New features
-  /** Marks the daily wellness check-in as complete. */
-  completeDailyCheckIn: () => void
-  /** Sends an urgent help request to the caregiver. */
-  requestHelp: () => void
-  /** Whether the SOS from this device has reached the server. */
-  helpDelivery: HelpDelivery
   /** Resolves an active help request across devices. */
   resolveHelpRequest: (eventId?: string) => Promise<void>
-  /** Reports an overdue medication dose to caregiver with realtime broadcast and notification. */
-  reportOverdueDose: (medicationId: string, delayMinutes: number) => void
   /** Initiates a care handover to another person with optional email and invite code. */
   startHandover: (targetName: string, endDate: string, secondaryEmail?: string, inviteCode?: string) => void
   /** Ends an active care handover. */
@@ -308,54 +293,6 @@ async function currentHandoverId(crId: string): Promise<string | null> {
   }
 }
 
-/**
- * Resolves a safety check ID based on the relationship and the trigger timestamp.
- * @param {string} crId - The care relationship ID.
- * @param {string} triggeredAt - The ISO timestamp when the check was triggered.
- * @returns {Promise<string | null>} The safety check ID or null.
- */
-async function resolveSafetyCheckId(crId: string, triggeredAt: string): Promise<string | null> {
-  try {
-    const res = await authFetch(`/api/safety-checks?care_relationship_id=${crId}&triggered_at=${encodeURIComponent(triggeredAt)}`)
-    if (!res.ok) return null
-    const payload = await res.json()
-    return payload?.safety_check?.id ?? null
-  } catch {
-    return null
-  }
-}
-
-/** not_linked: there is no caregiver to send to. failed: still being retried. */
-export type HelpDelivery = 'idle' | 'sending' | 'sent' | 'failed' | 'not_linked'
-
-const HELP_RETRY_MS = 5_000
-const HELP_TIMEOUT_MS = 10_000
-
-/** Rejects if the promise takes too long, as a request on a dead connection can. */
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Timed out')), ms)
-    promise.then(resolve, reject).finally(() => clearTimeout(timer))
-  })
-}
-
-/**
- * Keeps an SOS sent in the last minute when a refresh was answered before the
- * server had saved it, so the alert does not vanish from the sender's screen.
- */
-function keepUnsavedHelp(fresh: TimelineEvent[], previous: TimelineEvent[]): TimelineEvent[] {
-  const MINUTE = 60_000
-  const at = (e: TimelineEvent) => new Date(e.timestamp).getTime()
-  const unsaved = previous.filter(
-    (e) =>
-      e.type === 'help_requested' &&
-      !e.note?.includes('resolved') &&
-      Date.now() - at(e) < MINUTE &&
-      !fresh.some((s) => s.type === 'help_requested' && Math.abs(at(s) - at(e)) < MINUTE)
-  )
-  return unsaved.length > 0 ? [...unsaved, ...fresh] : fresh
-}
-
 /** The API stores only a medicine's id on an event; fill in its name for display. */
 function withMedicationNames(events: TimelineEvent[], medications: Medication[]): TimelineEvent[] {
   const names = new Map(medications.map((m) => [m.id, m.name]))
@@ -374,18 +311,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const [isDataLoading, setIsDataLoading] = useState(false)
   const [user, setUser] = useState<SahayUser | null>(null)
-  const [caregiverId, setCaregiverId] = useState<string | null>(null)
-  const [helpDelivery, setHelpDelivery] = useState<HelpDelivery>('idle')
-  /** Bumped by every new or resolved SOS, which stops the retries of an older one. */
-  const helpAttemptRef = useRef(0)
-  const userId = user?.id
-  useEffect(() => {
-    // Signing out, or in as someone else, ends any SOS still being retried.
-    return () => {
-      helpAttemptRef.current++
-      setHelpDelivery('idle')
-    }
-  }, [userId])
   const realtimeChannelRef = useRef<any>(null)
 
   /** Broadcasts real-time events to other connected devices in this care relationship */
@@ -521,9 +446,9 @@ export function SahayProvider({ children }: { children: ReactNode }) {
 
   /** Creates an account, then signs in. */
   const signUp = useCallback(async (details: {
-    email: string; password: string; name: string; role: 'caregiver' | 'care_receiver'
+    email: string; password: string; name: string
   }) => {
-    await api.auth.register(details)
+    await api.auth.register({ ...details, role: 'caregiver' })
     await signIn(details.email, details.password)
   }, [signIn])
 
@@ -531,7 +456,10 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     setUser(null)
     setData(defaultAppData)
-    supabase.auth.signOut().catch((err) => console.warn('[Sahay] signOut failed:', err))
+    // The next person on this browser must not get this one's alerts.
+    turnOffPush()
+      .catch((err) => console.warn('[Sahay] push off failed:', err))
+      .then(() => supabase.auth.signOut()).catch((err) => console.warn('[Sahay] signOut failed:', err))
   }, [])
 
   /** Opens another care receiver's circle. */
@@ -620,7 +548,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           const relPayload = relRes.value
           const rel = relPayload.relationship
           if (rel) {
-            setCaregiverId(rel.caregiver_id)
             receiverId = String(rel.care_receiver_id)
             // Caregivers see the receiver's name; receivers see their primary caregiver's.
             otherPartyName = user!.role === 'caregiver'
@@ -1163,7 +1090,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   }, [broadcastCareSync])
 
   /**
-   * Marks a medication as taken or skipped and triggers corresponding API calls and notifications.
+   * Marks a medication as taken or skipped and saves it. The server tells the other caregivers.
    */
   const markMedicationTaken = useCallback((id: string, taken: boolean) => {
     const med = data.medications.find((m) => m.id === id)
@@ -1194,28 +1121,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         broadcastCareSync('intake_change', { id, taken: true })
         return res
       })
-
-      if (caregiverId) {
-        const medName = med?.name || 'Medicine'
-        const careReceiverName = data.careReceiver?.name || 'Care Receiver'
-        safeApiCall(() => api.notifications.notifyCaregivers({
-          care_relationship_id: crIdRef.current,
-          type: 'medication_taken',
-          title: 'Medication Taken',
-          body: `${careReceiverName} took ${medName}`
-        }))
-        showNotification('Medication Taken', `Notified caregiver that you took ${medName}`)
-
-        // If stock is low (<= 3 days left), notify caregiver for refill planning
-        if (med?.refillDaysLeft !== undefined && med.refillDaysLeft <= 3) {
-          safeApiCall(() => api.notifications.notifyCaregivers({
-            care_relationship_id: crIdRef.current,
-            type: 'refill_warning',
-            title: 'Refill needed soon',
-            body: `${medName} has only ${med.refillDaysLeft} days of supply left for ${careReceiverName}.`
-          }))
-        }
-      }
     } else {
       safeApiCall(async () => {
         const res = await api.medications.skip(id)
@@ -1223,7 +1128,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         return res
       })
     }
-  }, [getUserId, caregiverId, data.careReceiver?.name, data.medications, broadcastCareSync])
+  }, [data.medications, broadcastCareSync])
 
   /**
    * Updates the refill countdown for a medication.
@@ -1767,214 +1672,11 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   }, [])
 
   /**
-   * Triggers a safety check. If manual, notifies the caregiver.
-   */
-  const triggerSafetyCheck = useCallback((by: 'motion' | 'manual') => {
-    setData((prev) => {
-      const newEvent: TimelineEvent = {
-        id: generateId(),
-        type: 'safety_check_triggered',
-        timestamp: new Date().toISOString(),
-        note: `Safety check triggered by ${by}`,
-        actor: 'careReceiver',
-      }
-      return {
-        ...prev,
-        safetyCheck: {
-          status: 'pending_check',
-          lastTriggered: new Date().toISOString(),
-          triggeredBy: by,
-        },
-        timeline: [...prev.timeline, newEvent],
-      }
-    })
-    const crId = getCareRelId()
-    if (crId) {
-      safeApiCall(() => api.safetyCheck.trigger(crId))
-    }
-    if (caregiverId && by === 'manual') {
-      showNotification('Safety Check', 'Safety check initiated.')
-    }
-  }, [getCareRelId, caregiverId])
-
-  /**
-   * Dismisses an active safety check and notifies the backend.
-   */
-  const dismissSafetyCheck = useCallback(() => {
-    stopCaregiverEmergencySiren()
-    stopHeartbeatPulse()
-    setData((prev) => {
-      const newEvent: TimelineEvent = {
-        id: generateId(),
-        type: 'safety_check_dismissed',
-        timestamp: new Date().toISOString(),
-        note: 'Care receiver confirmed they are okay',
-        actor: 'careReceiver',
-      }
-      return {
-        ...prev,
-        safetyCheck: { ...prev.safetyCheck, status: 'idle' },
-        timeline: [...prev.timeline, newEvent],
-      }
-    })
-
-    const crId = getCareRelId()
-    if (crId && data.safetyCheck.lastTriggered) {
-      safeApiCall(async () => {
-        const checkId = await resolveSafetyCheckId(crId, data.safetyCheck.lastTriggered!)
-        if (checkId) {
-          await api.safetyCheck.dismiss(checkId)
-        }
-      })
-    }
-  }, [getCareRelId, data.safetyCheck])
-
-  /**
-   * Escalates a safety check to the caregiver via system notification.
-   */
-  const escalateSafetyCheck = useCallback(() => {
-    setData((prev) => {
-      const newEvent: TimelineEvent = {
-        id: generateId(),
-        type: 'safety_check_escalated',
-        timestamp: new Date().toISOString(),
-        note: 'Safety check escalated to caregiver due to no response',
-        actor: 'careReceiver',
-      }
-      return {
-        ...prev,
-        safetyCheck: { ...prev.safetyCheck, status: 'escalating' },
-        timeline: [...prev.timeline, newEvent],
-      }
-    })
-
-    if (caregiverId) {
-      safeApiCall(() => api.notifications.notifyCaregivers({
-        care_relationship_id: crIdRef.current,
-        type: 'safety_alert',
-        title: 'Emergency Alert',
-        body: `Safety check escalated! ${data.careReceiver?.name || 'Care Receiver'} needs attention.`
-      }))
-      showNotification('Emergency Alert', 'Caregiver has been notified of your situation. Hang tight.')
-    }
-  }, [caregiverId, data.careReceiver?.name])
-
-  /**
-   * Marks the daily wellness check-in as complete and notifies the caregiver.
-   */
-  const completeDailyCheckIn = useCallback(() => {
-    const now = new Date().toISOString()
-    logWellness('great', 'Checked in as doing fine')
-
-    setData((prev) => {
-      const newEvent: TimelineEvent = {
-        id: generateId(),
-        type: 'fine_check_in',
-        timestamp: now,
-        actor: 'careReceiver',
-      }
-      return {
-        ...prev,
-        lastFineCheckIn: now,
-        timeline: [...prev.timeline, newEvent],
-      }
-    })
-
-    if (caregiverId) {
-      safeApiCall(() => api.notifications.notifyCaregivers({
-        care_relationship_id: crIdRef.current,
-        type: 'wellness_reminder',
-        title: 'Check-in Complete',
-        body: `${data.careReceiver?.name || 'Care Receiver'} checked in as fine.`
-      }))
-      showNotification('Check-in Complete', 'Thanks for checking in! Caregiver updated.')
-    }
-  }, [caregiverId, data.careReceiver?.name, logWellness, showNotification])
-
-  /**
-   * Sends an urgent help request to the caregiver and persists it in the database.
-   */
-  const requestHelp = useCallback(() => {
-    const tempId = generateId()
-    const now = new Date().toISOString()
-    const eventNote = `${data.careReceiver?.name || 'Care Receiver'} requested help`
-
-    const newEvent: TimelineEvent = {
-      id: tempId,
-      type: 'help_requested',
-      timestamp: now,
-      actor: 'careReceiver',
-      note: eventNote,
-    }
-
-    setData((prev) => ({ ...prev, timeline: [newEvent, ...prev.timeline] }))
-
-    const attempt = ++helpAttemptRef.current
-    const crId = user?.care_relationship_id
-    if (!crId) {
-      setHelpDelivery('not_linked')
-      return
-    }
-
-    // Keep trying until the server has the SOS, or it is resolved here. The
-    // screen must never say it was sent before that.
-    const deliver = async () => {
-      setHelpDelivery('sending')
-      let savedId: string | undefined
-      let savedAt = now
-      while (helpAttemptRef.current === attempt) {
-        try {
-          const res = await withTimeout(
-            api.timeline.create({ care_relationship_id: crId, type: 'help_requested', note: eventNote }),
-            HELP_TIMEOUT_MS
-          )
-          if (!res?.event?.id) throw new Error('SOS was not saved')
-          savedId = String(res.event.id)
-          savedAt = res.event.created_at || new Date().toISOString()
-          break
-        } catch (err) {
-          console.warn('[Sahay SOS] not sent, retrying', err)
-          if (helpAttemptRef.current !== attempt) return
-          setHelpDelivery('failed')
-          await new Promise((resolve) => setTimeout(resolve, HELP_RETRY_MS))
-        }
-      }
-      if (!savedId) return
-
-      if (helpAttemptRef.current !== attempt) {
-        // Resolved on this phone while the request was on its way.
-        const id = savedId
-        safeApiCall(() => api.timeline.resolve(id, `${eventNote} (resolved)`, crId))
-        return
-      }
-
-      const saved: TimelineEvent = { ...newEvent, id: savedId, timestamp: savedAt }
-      setData((prev) => ({
-        ...prev,
-        timeline: [saved, ...prev.timeline.filter((e) => e.id !== tempId && e.id !== saved.id)],
-      }))
-      setHelpDelivery('sent')
-      showNotification('Help requested', 'Your caregiver has been alerted.')
-
-      safeApiCall(() => api.notifications.notifyCaregivers({
-        care_relationship_id: crId,
-        type: 'safety_alert',
-        title: 'Help Requested',
-        body: `${data.careReceiver?.name || 'Care Receiver'} requested help.`
-      }))
-    }
-    void deliver()
-  }, [data.careReceiver?.name, user?.care_relationship_id])
-
-  /**
    * Resolves an active help request across devices by updating the database.
    */
   const resolveHelpRequest = useCallback(async (eventId?: string) => {
-    // Immediately stop sirens and heartbeat audio alarms
+    // Immediately stop the siren
     stopCaregiverEmergencySiren()
-    stopHeartbeatPulse()
-    helpAttemptRef.current++
-    setHelpDelivery('idle')
 
     const crId = getCareRelId()
 
@@ -1983,7 +1685,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     )
 
     // Optimistically resolve all matching unresolved help_requested events in local state
-    // and reset any active escalating safety check
     setData((prev) => ({
       ...prev,
       timeline: prev.timeline.map((e) => {
@@ -1995,12 +1696,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         }
         return e
       }),
-      safetyCheck: {
-        ...prev.safetyCheck,
-        status: 'idle',
-        triggeredAt: null,
-        lastPromptedAt: null,
-      },
     }))
 
     broadcastCareSync('sos_resolved', { resolvedAt: new Date().toISOString() })
@@ -2014,31 +1709,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       safeApiCall(() => api.timeline.resolve(e.id, note, crId))
     }
   }, [data.timeline, getCareRelId, broadcastCareSync])
-
-  /**
-   * Broadcasts an overdue dose alert to caregivers and creates a high-priority notification.
-   */
-  const reportOverdueDose = useCallback(
-    (medicationId: string, delayMinutes: number) => {
-      const med = data.medications.find((m) => m.id === medicationId)
-      if (!med) return
-
-      broadcastCareSync('dose_overdue', { id: medicationId, delayMinutes })
-
-      if (caregiverId) {
-        const careReceiverName = data.careReceiver?.name || 'Care Receiver'
-        safeApiCall(() =>
-          api.notifications.notifyCaregivers({
-            care_relationship_id: crIdRef.current,
-            type: 'safety_alert',
-            title: 'Missed dose',
-            body: `${careReceiverName} has not confirmed ${med.name} (${med.dosage}). Scheduled ${delayMinutes}m ago.`,
-          })
-        )
-      }
-    },
-    [caregiverId, data.careReceiver?.name, data.medications, broadcastCareSync]
-  )
 
   /**
    * Initiates a care handover to another designated person.
@@ -2322,19 +1992,6 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   }, [])
 
   /**
-   * Effect that manages the safety check auto-escalation timer.
-   */
-  useEffect(() => {
-    if (data.safetyCheck.status === 'pending_check') {
-      const timer = setTimeout(() => {
-        escalateSafetyCheck()
-      }, 5 * 60 * 1000) // 5 minutes
-
-      return () => clearTimeout(timer)
-    }
-  }, [data.safetyCheck.status, escalateSafetyCheck])
-
-  /**
    * Effect that sets up a Supabase realtime channel for caregiver notifications.
    */
   useEffect(() => {
@@ -2351,13 +2008,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           filter: `user_id=eq.${user.id}`
         },
         (payload) => {
-          console.log("Notification received:", payload)
-          if (payload.new) {
-            showNotification(
-              payload.new.title,
-              payload.new.body
-            )
-          }
+          const n = payload.new
+          if (n) void showNotification({ id: String(n.id), type: n.type, title: n.title, body: n.body || '' })
         }
       )
       .subscribe()
@@ -2486,7 +2138,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
         return {
           ...prev,
           medications: updatedMeds,
-          timeline: withMedicationNames(keepUnsavedHelp(updatedTimeline, prev.timeline), updatedMeds),
+          timeline: withMedicationNames(updatedTimeline, updatedMeds),
           wellnessEntries: updatedWellness,
           lastFineCheckIn: todayWellness ? (todayWellness.timestamp || today) : prev.lastFineCheckIn,
           lastChangeNotifiedAt: countChanged ? new Date().toISOString() : prev.lastChangeNotifiedAt,
@@ -2725,8 +2377,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
       })
       .on('broadcast', { event: 'sos_resolved' }, () => {
         stopCaregiverEmergencySiren()
-        stopHeartbeatPulse()
-        refreshRelationshipData()
+            refreshRelationshipData()
       })
       .on(
         'postgres_changes',
@@ -2755,7 +2406,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
   }, [user?.care_relationship_id, refreshRelationshipData])
 
   /**
-   * Effect that polls the server for relationship link updates for the care receiver.
+   * Effect that polls the server for approval of a join request, and re-reads the profile on focus.
    */
   useEffect(() => {
     if (!user) return
@@ -2851,14 +2502,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     getWeeklyAdherence,
     getMedicationStats,
     resetApp,
-    triggerSafetyCheck,
-    dismissSafetyCheck,
-    escalateSafetyCheck,
-    completeDailyCheckIn,
-    requestHelp,
-    helpDelivery,
     resolveHelpRequest,
-    reportOverdueDose,
     startHandover,
     endHandover,
     getHumanInsights,
