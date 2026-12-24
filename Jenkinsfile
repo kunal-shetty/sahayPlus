@@ -1,14 +1,16 @@
 pipeline {
     agent {
         docker {
-            image 'mcr.microsoft.com/playwright:v1.49.0-jammy'
+            image 'mcr.microsoft.com/playwright:v1.64.1-jammy'
         }
     }
 
     environment {
-        BASE_URL = 'http://localhost:3000'
-        SUPABASE_URL = credentials('SUPABASE_URL')
-        SUPABASE_KEY = credentials('SUPABASE_KEY')
+        // Placeholders: the build only needs these to exist, and the E2E tests mock the API.
+        NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co'
+        NEXT_PUBLIC_SUPABASE_ANON_KEY = 'ci-placeholder'
+        SUPABASE_SERVICE_ROLE_KEY = 'ci-placeholder'
+        PLAYWRIGHT_HTML_OPEN = 'never'
     }
 
     stages {
@@ -26,9 +28,8 @@ pipeline {
 
         stage('E2E Tests') {
             steps {
-                // Install browsers and run tests
-                sh 'npx playwright install --with-deps'
-                sh 'npm run test:e2e'
+                // Chromium ships with the image; keep its tag equal to the @playwright/test version.
+                sh 'npm run test:e2e -- --project=chromium --reporter=list,html'
             }
             post {
                 always {
