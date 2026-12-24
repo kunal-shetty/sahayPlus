@@ -1,0 +1,23 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/back" style="@style/Round" android:contentDescription="Back" android:src="@drawable/ic_back" android:layout_marginEnd="14dp" />
+            <TextView android:id="@+id/title" style="@style/T.H1" android:layout_width="0dp" android:layout_weight="1" />
+        </LinearLayout>
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Name" android:layout_marginTop="18dp">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapWords" android:textSize="18sp" android:maxLength="100" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Dose, for example 1 tablet or 5mg">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/dosage" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="text" android:textSize="18sp" android:maxLength="50" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/time" style="@style/Btn.Soft" android:text="" app:icon="@drawable/ic_clock" />
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="In simple words, what it\'s for (optional)">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapSentences|textMultiLine" android:textSize="18sp" android:maxLength="300" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Days of medicine left (optional)">
+            <com.google.android.material.textfield.TextInputEditText android:id="@+id/refill" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:textSize="18sp" android:maxLength="4" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/save" style="@style/Btn" android:text="Save" android:layout_marginTop="20dp" app:icon="@drawable/ic_check" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/remove" style="@style/Btn.Text" android:text="Remove medicine" android:textColor="@color/bad" android:layout_gravity="center" android:layout_marginTop="8dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
