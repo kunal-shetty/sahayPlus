@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingTop="20dp" android:paddingEnd="20dp" android:paddingBottom="8dp">
+        <ImageButton android:id="@+id/back" style="@style/Round" android:contentDescription="Back" android:src="@drawable/ic_back" android:layout_marginEnd="14dp" />
+        <TextView style="@style/T.H1" android:text="Messages" android:layout_width="0dp" android:layout_weight="1" />
+    </LinearLayout>
+    <androidx.core.widget.NestedScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout style="@style/Page">
+            <LinearLayout android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center">
+                <ImageView android:layout_width="200dp" android:layout_height="200dp" android:importantForAccessibility="no" android:src="@drawable/art_home" />
+                <TextView style="@style/T.Mute" android:text="No messages yet. Say hello." android:gravity="center" android:layout_marginTop="12dp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none">
+        <LinearLayout android:id="@+id/quick" android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="14dp" android:paddingEnd="14dp" />
+    </HorizontalScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp">
+        <EditText android:id="@+id/write" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/field" android:fontFamily="@font/body" android:hint="Write a message" android:importantForAutofill="no" android:inputType="textCapSentences|textMultiLine" android:maxLength="2000" android:maxLines="4" android:minHeight="56dp" android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingTop="14dp" android:paddingBottom="14dp" android:textColor="@color/ink" android:textColorHint="@color/mute" android:textSize="18sp" />
+        <ImageButton android:id="@+id/send" style="@style/Round" android:contentDescription="Send" android:src="@drawable/ic_send" android:background="@drawable/round_main" app:tint="@color/on_main" android:layout_width="56dp" android:layout_height="56dp" android:layout_marginStart="10dp" />
+    </LinearLayout>
+</LinearLayout>
