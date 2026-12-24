@@ -44,10 +44,10 @@ function NavItem({
       aria-current={active ? "page" : undefined}
       title={isCollapsed ? label : undefined}
       className={cn(
-        "flex h-10 w-full items-center rounded-lg text-left text-sm font-medium transition-colors",
+        "flex h-11 w-full items-center rounded-full text-left text-sm font-medium transition-colors",
         isCollapsed ? "justify-center" : "gap-3 px-3",
         active
-          ? "bg-secondary text-foreground"
+          ? "bg-mint font-bold text-primary"
           : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
       )}
     >
@@ -141,10 +141,8 @@ export function CaregiverLayout({ children }: { children: React.ReactNode }) {
         )}
       >
         <div className={cn("flex h-16 shrink-0 items-center px-6", isCollapsed && isDesktop && "justify-center px-0")}>
-          <span className="text-xl font-semibold">
-            {isCollapsed && isDesktop ? "S" : "Sahay"}
-            <span className="text-primary">+</span>
-          </span>
+          <img src="/art/logo.svg" alt={isCollapsed && isDesktop ? "Sahay+" : ""} className="h-9 w-9" />
+          {!(isCollapsed && isDesktop) && <span className="ml-2 text-xl font-extrabold">Sahay+</span>}
         </div>
 
         {/* Navigation */}
