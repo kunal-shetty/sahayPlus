@@ -15,7 +15,7 @@ import "./globals.css";
 /** Nunito font configuration for a soft, accessible look. */
 const nunito = Nunito({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
   variable: "--font-nunito",
 });
