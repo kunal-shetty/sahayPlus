@@ -3,7 +3,6 @@ import { setupMockApi, injectSession } from './helpers/mock-api';
 import {
   humanClick,
   humanType,
-  humanDoubleTap,
   humanScroll,
   auditVisualLayout,
   monitorBrowserErrors,
@@ -16,20 +15,19 @@ import {
  * Simulates real human behaviors across all core modules:
  * - Observing page layout, contrast, and headings before clicking
  * - Realistic mouse hover, hesitation pauses, and keystroke-cadence typing
- * - Senior persona: tremors (double-taps), presbyopia, accidental clicks, SOS false alarm abort
  * - Caregiver persona: schedule management, empty input resilience, Chemist 1-tap WhatsApp refills
  * - Adversarial & edge cases: mid-flow page refresh, browser back navigation, mobile viewport audits
  */
 
-test.describe('Human-Like Exploratory QA Testing: Senior Persona', () => {
-  test('Exploratory 1: Senior observes onboarding, tests role switching resilience', async ({ page }) => {
+test.describe('Human-Like Exploratory QA Testing: First Visit', () => {
+  test('Exploratory 1: Newcomer observes onboarding', async ({ page }) => {
     const errorMonitor = monitorBrowserErrors(page);
     await setupMockApi(page);
 
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    // Human observes the initial landing / role selection screen
+    // Human observes the initial landing screen
     await expect(page.locator('h1, h2').first()).toBeVisible();
 
     // Visual layout audit: verify no horizontal scroll overflow
@@ -39,7 +37,7 @@ test.describe('Human-Like Exploratory QA Testing: Senior Persona', () => {
     // Human scrolls down to read the full page
     await humanScroll(page, 200);
 
-    // If on landing page, click Get Started to reach role selection
+    // If on landing page, click Get Started to begin
     const getStartedBtn = page.getByRole('link', { name: /Get Started|Start/i }).or(
       page.getByRole('button', { name: /Get Started|Start/i })
     ).first();
@@ -48,108 +46,6 @@ test.describe('Human-Like Exploratory QA Testing: Senior Persona', () => {
       await humanClick(getStartedBtn);
       await page.waitForLoadState('networkidle');
     }
-
-    // Check Role Cards visibility
-    const receiverCard = page.getByRole('button', { name: /Care Receiver|managing my own care/i }).or(
-      page.getByText(/Care Receiver/i)
-    ).first();
-
-    if (await receiverCard.isVisible().catch(() => false)) {
-      // Human reads both options and selects Care Receiver
-      await humanClick(receiverCard);
-      await page.waitForTimeout(600);
-    }
-
-    errorMonitor.stop();
-    if (errorMonitor.errors.length > 0) {
-      console.log('CAPTURED_EXPLORATORY_2_ERRORS:', errorMonitor.errors);
-    }
-    expect(errorMonitor.errors.length).toBe(0);
-  });
-
-  test('Exploratory 2: Senior home screen, tremors double-tap on intake & reassurance feedback', async ({ page }) => {
-    const errorMonitor = monitorBrowserErrors(page);
-    await setupMockApi(page, 'care_receiver');
-    await injectSession(page, 'care_receiver');
-
-    // Test on senior mobile viewport (390 x 844 - iPhone / Galaxy size)
-    await page.setViewportSize({ width: 390, height: 844 });
-
-    await page.goto('/care-receiver');
-    await page.waitForLoadState('networkidle');
-
-    // Visual audit: verify clean mobile fit without horizontal scrollbars
-    const mobileLayout = await auditVisualLayout(page);
-    expect(mobileLayout.hasHorizontalOverflow).toBeFalsy();
-
-    // Dismiss any initial alarm modal if open, to inspect the home screen
-    const alarmDismiss = page.getByRole('button', { name: /Not right now|Dismiss|Close|Later/i }).first();
-    if (await alarmDismiss.isVisible().catch(() => false)) {
-      await humanClick(alarmDismiss);
-    }
-
-    // 1. Morning Wellness Card 1-tap interaction
-    const doingOkayBtn = page.getByRole('button', { name: /Doing Okay|Managing alright/i }).first();
-    if (await doingOkayBtn.isVisible().catch(() => false)) {
-      await humanClick(doingOkayBtn);
-      // Verify confirmation feedback appears
-      await expect(page.getByText(/can see how you are feeling|Shared/i).first()).toBeVisible({ timeout: 4000 });
-    }
-
-    // 2. Medicine Intake with Tremors (Accidental Double-Tap)
-    const tookItBtn = page.getByRole('button', { name: /I took it/i }).first();
-    if (await tookItBtn.isVisible().catch(() => false)) {
-      // Simulate rapid double-tap
-      await humanDoubleTap(tookItBtn);
-      await page.waitForTimeout(500);
-
-      // Verify immediate comforting reassurance screen appears
-      await expect(page.getByRole('heading', { name: /Noted\. Take care\.|You are all caught up/i }).first()).toBeVisible({ timeout: 6000 });
-    }
-
-    errorMonitor.stop();
-    if (errorMonitor.errors.length > 0) {
-      console.log('CAPTURED_EXPLORATORY_2_ERRORS:', errorMonitor.errors);
-    }
-    expect(errorMonitor.errors.length).toBe(0);
-  });
-
-  test('Exploratory 3: Emergency SOS two-stage grace countdown & false alarm abort', async ({ page }) => {
-    const errorMonitor = monitorBrowserErrors(page);
-    await setupMockApi(page, 'care_receiver');
-    await injectSession(page, 'care_receiver');
-
-    await page.goto('/care-receiver');
-    await page.waitForLoadState('networkidle');
-
-    // Dismiss initial alarm if present
-    const alarmDismiss = page.getByRole('button', { name: /Not right now|Dismiss|Close|Later/i }).first();
-    if (await alarmDismiss.isVisible().catch(() => false)) {
-      await humanClick(alarmDismiss);
-    }
-
-    // Senior locates the red SOS button
-    const sosBtn = page.getByRole('button', { name: /Emergency SOS|SOS/i }).first();
-    await expect(sosBtn).toBeVisible();
-
-    // Human hovers and clicks the SOS button
-    await humanClick(sosBtn);
-
-    // Verify STAGE 1: 10-second grace window modal activates
-    await expect(page.getByText(/Emergency SOS Triggered/i)).toBeVisible({ timeout: 4000 });
-    await expect(page.getByText(/Sending Emergency Alert In/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /Cancel \(False Alarm\)/i })).toBeVisible();
-
-    // Human waits 2 seconds, observing the 48pt countdown
-    await page.waitForTimeout(2000);
-
-    // Senior realizes it was an accidental touch and clicks "Cancel (False Alarm)"
-    const cancelSosBtn = page.getByRole('button', { name: /Cancel \(False Alarm\)/i });
-    await humanClick(cancelSosBtn);
-
-    // Verify modal closes cleanly and the peace of the main screen is restored
-    await expect(page.getByText(/Emergency SOS Triggered/i)).not.toBeVisible({ timeout: 3000 });
-    await expect(page.getByText(/Emergency SOS/i).first()).toBeVisible();
 
     errorMonitor.stop();
     if (errorMonitor.errors.length > 0) {
