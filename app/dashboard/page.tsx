@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import { motion } from "motion/react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useSahay } from "@/lib/sahay-context";
 import {
   type TimeOfDay,
   type Medication,
   timeOfDayLabels,
   formatTime12h,
+  describeEvent,
 } from "@/lib/types";
 import {
   Sun,
@@ -15,18 +15,13 @@ import {
   Moon,
   Plus,
   Check,
-  Clock,
+  Pencil,
   Settings,
-  LayoutDashboard,
   ShieldAlert,
   Phone,
   MessageCircle,
-  Smile,
-  Pill,
-  Activity,
-  Calendar,
-  User,
-  AlertTriangle,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -46,12 +41,11 @@ import { CareConfidence } from "@/components/caregiver/care-confidence";
 import { DailyClosure } from "@/components/caregiver/daily-closure";
 import { CaregiverLayout } from "@/components/caregiver/caregiver-layout";
 import { VoiceInput } from "@/components/caregiver/voice-input";
-import { QuickPillActions } from "@/components/caregiver/quick-pill-actions";
+import { PillIcon } from "@/components/pill-visualizer";
+import { CaregiverHomeSkeleton } from "@/components/skeletons";
+import { getLocalMedMeta } from "@/lib/medication-meta";
 
-/**
- * Caregiver Responsive Dashboard
- * A high-level oversight view that works on both desktop and mobile.
- */
+/** Caregiver home: what needs attention, then the day's medicines. */
 export default function DashboardPage() {
   const {
     data,
@@ -62,6 +56,7 @@ export default function DashboardPage() {
     getHumanInsights,
     resolveHelpRequest,
     canManage,
+    markMedicationTaken,
   } = useSahay();
 
   const router = useRouter();
@@ -74,7 +69,6 @@ export default function DashboardPage() {
   const [acknowledgedOverdueMeds, setAcknowledgedOverdueMeds] = useState<Record<string, string>>({});
   const [sentReminders, setSentReminders] = useState<Record<string, boolean>>({});
   const [simulateOverdue, setSimulateOverdue] = useState(false);
-  const [isAlertDismissed, setIsAlertDismissed] = useState(false);
 
   // Morning Wellness Escalation State
   const [simulateMissingWellness, setSimulateMissingWellness] = useState(false);
@@ -98,7 +92,7 @@ export default function DashboardPage() {
 
   const handleSendWellnessReminder = async () => {
     const careReceiverName = data.careReceiver?.name || "Dad";
-    const text = `Hi ${careReceiverName}, just checking in to see how you're feeling today! Hope you have a wonderful morning ❤️`;
+    const text = `Hi ${careReceiverName}, just checking in to see how you're feeling today.`;
     await sendMessage(text, true);
     setSentWellnessReminder(true);
   };
@@ -108,13 +102,20 @@ export default function DashboardPage() {
     setSimulateMissingWellness(false);
   };
 
-  // Emergency SOS Siren State & Auto-Play (Module 6 Requirement)
+  // Emergency SOS Siren State & Auto-Play
   const [isSirenMuted, setIsSirenMuted] = useState(false);
   const activeHelpEvent = useMemo(() => {
     return data.timeline.find(
       (e) => e.type === "help_requested" && !e.note?.includes("resolved")
     );
   }, [data.timeline]);
+
+  // Muting applies to the current SOS only. Keyed on whether one is open, since
+  // an event's id changes once the server has saved it.
+  const hasActiveHelp = !!activeHelpEvent;
+  useEffect(() => {
+    if (!hasActiveHelp) setIsSirenMuted(false);
+  }, [hasActiveHelp]);
 
   useEffect(() => {
     if (activeHelpEvent && !isSirenMuted) {
@@ -170,13 +171,12 @@ export default function DashboardPage() {
   const handleSendReminder = async (item: OverdueMedInfo) => {
     const medName = item.medication.name;
     const careReceiverName = data.careReceiver?.name || "there";
-    const text = `Hi ${careReceiverName}, gentle reminder to take your ${medName} (${item.medication.dosage}) when you can! ❤️`;
+    const text = `Hi ${careReceiverName}, gentle reminder to take your ${medName} (${item.medication.dosage}) when you can.`;
     await sendMessage(text, true);
     setSentReminders((prev) => ({ ...prev, [item.medication.id]: true }));
   };
 
   const handleDismissOverdueAlert = () => {
-    setIsAlertDismissed(true);
     setSimulateOverdue(false);
     setAcknowledgedOverdueMeds((prev) => {
       const updated = { ...prev };
@@ -213,12 +213,9 @@ export default function DashboardPage() {
     evening: Moon,
   };
 
-  if (!isAllowed || isLoading || isDataLoading)
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        Loading Dashboard...
-      </div>
-    );
+  if (!isAllowed || isLoading || isDataLoading) {
+    return <CaregiverHomeSkeleton />;
+  }
 
   if (showAddForm || editingMed) {
     return (
@@ -234,43 +231,389 @@ export default function DashboardPage() {
   if (showSettings)
     return <SettingsPanel onClose={() => setShowSettings(false)} />;
 
+  const receiverName = data.careReceiver?.name || "Your care receiver";
+  const takenCount = data.medications.filter((m) => m.taken).length;
+  const lowSupply = data.medications.filter(
+    (m) => m.refillDaysLeft !== undefined && m.refillDaysLeft <= 3,
+  );
+  const firstOverdue = overdueMeds[0];
+  const reminderSent = !!firstOverdue && !!sentReminders[firstOverdue.medication.id];
+
   return (
     <CaregiverLayout>
-      <div className="min-h-screen bg-background text-foreground font-sans p-4 md:p-8">
-        {/* Top Navigation Bar */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-6 border-b border-border gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/20">
-              <LayoutDashboard className="w-7 h-7" />
-            </div>
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
-                {data.careReceiver?.name}'s Health Dashboard
-              </h1>
-              <div className="mt-1 mb-1">
-                <ReceiverSwitcher />
-              </div>
-              <p className="text-sm md:text-base text-muted-foreground">
-                {canManage ? "Primary caregiver" : "Caregiver"} •{" "}
-                {new Date().toLocaleDateString("en-US", {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                })}
-              </p>
+      <div className="mx-auto max-w-6xl p-4 md:p-8">
+        <header className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold md:text-3xl">{receiverName}</h1>
+            <p className="mt-1 text-muted-foreground">
+              {new Date().toLocaleDateString("en-IN", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+              {" · "}
+              {canManage ? "You are the primary caregiver" : "You are a caregiver"}
+            </p>
+            <div className="mt-3">
+              <ReceiverSwitcher />
             </div>
           </div>
 
-          <div className="flex items-center justify-between md:justify-end gap-3">
-            <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-secondary rounded-full text-xs md:text-sm font-medium">
-              <Activity className="w-4 h-4 text-sahay-success" />
-              <span>System Status: Nominal</span>
+          <div className="flex items-center gap-2">
+            {canManage && (
+              <button onClick={() => setShowAddForm(true)} className={primaryButton}>
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Add medication</span>
+                <span className="sm:hidden">Add</span>
+              </button>
+            )}
+            <button
+              onClick={() => setShowSettings(true)}
+              aria-label="Settings"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <Settings className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        <PendingRequestsBanner />
+
+        <div className="mb-8 space-y-3 empty:hidden">
+          {activeHelpEvent && (
+            <section
+              role="alert"
+              className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground md:flex-row md:items-center md:justify-between"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" />
+                <div>
+                  <h2 className="text-xl font-semibold">{receiverName} pressed SOS</h2>
+                  <p className="text-sm">
+                    {isSirenMuted
+                      ? "The siren is off. The alert stays on until you resolve it."
+                      : "A siren is playing on this device."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => router.push("/caregiver/emergency")}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-destructive transition-colors hover:bg-white/90"
+                >
+                  <Phone className="h-4 w-4" />
+                  Call
+                </button>
+                <button
+                  onClick={() => setIsSirenMuted((prev) => !prev)}
+                  className={onRedButton}
+                >
+                  {isSirenMuted ? (
+                    <Volume2 className="h-4 w-4" />
+                  ) : (
+                    <VolumeX className="h-4 w-4" />
+                  )}
+                  {isSirenMuted ? "Unmute siren" : "Silence siren"}
+                </button>
+                <button
+                  onClick={() => {
+                    stopCaregiverEmergencySiren();
+                    resolveHelpRequest();
+                  }}
+                  className={onRedButton}
+                >
+                  <Check className="h-4 w-4" />
+                  Resolve SOS
+                </button>
+              </div>
+            </section>
+          )}
+
+          {data.safetyCheck.status === "escalating" && (
+            <section
+              role="alert"
+              className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground md:flex-row md:items-center md:justify-between"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" />
+                <div>
+                  <h2 className="text-xl font-semibold">No answer to the safety check</h2>
+                  <p className="text-sm">{receiverName} was asked if they are okay and has not replied</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => router.push("/caregiver/emergency")}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-destructive transition-colors hover:bg-white/90"
+                >
+                  <Phone className="h-4 w-4" />
+                  Call now
+                </button>
+                <button
+                  onClick={() => router.push("/caregiver/messages")}
+                  className={onRedButton}
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Message
+                </button>
+              </div>
+            </section>
+          )}
+
+          {firstOverdue && (
+            <Notice
+              title={
+                overdueMeds.length === 1
+                  ? `${firstOverdue.medication.name} is ${firstOverdue.delayFormatted}`
+                  : `${overdueMeds.length} medicines are overdue`
+              }
+              detail={overdueMeds
+                .map((o) =>
+                  overdueMeds.length === 1
+                    ? `${o.medication.dosage}, due at ${o.scheduledTimeFormatted}`
+                    : `${o.medication.name}, ${o.delayFormatted}`,
+                )
+                .join(" · ")}
+              onDismiss={handleDismissOverdueAlert}
+            >
+              <button
+                onClick={() => handleSendReminder(firstOverdue)}
+                disabled={reminderSent}
+                className={quietButton}
+              >
+                <MessageCircle className="h-4 w-4" />
+                {reminderSent ? "Reminder sent" : "Send reminder"}
+              </button>
+              <button
+                onClick={() => router.push("/caregiver/emergency")}
+                className={quietButton}
+              >
+                <Phone className="h-4 w-4" />
+                Call
+              </button>
+            </Notice>
+          )}
+
+          {isWellnessOverdue && (
+            <Notice
+              title="No morning check-in yet"
+              detail={`${receiverName} usually says how they feel by 9:30 AM`}
+              onDismiss={handleDismissWellnessAlert}
+            >
+              <button
+                onClick={handleSendWellnessReminder}
+                disabled={sentWellnessReminder}
+                className={quietButton}
+              >
+                <MessageCircle className="h-4 w-4" />
+                {sentWellnessReminder ? "Message sent" : "Ask how they are"}
+              </button>
+              <button
+                onClick={() => router.push("/caregiver/emergency")}
+                className={quietButton}
+              >
+                <Phone className="h-4 w-4" />
+                Call
+              </button>
+            </Notice>
+          )}
+
+          {lowSupply.length > 0 && (
+            <Notice
+              title={`${lowSupply.map((m) => m.name).join(", ")} running low`}
+              detail="3 days or less left"
+            >
+              <button
+                onClick={() => router.push("/caregiver/pharmacist")}
+                className={quietButton}
+              >
+                Order a refill
+              </button>
+            </Notice>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <section className="rounded-2xl border border-border bg-card">
+            <div className="flex items-baseline justify-between gap-4 px-5 pb-4 pt-5 md:px-6">
+              <h2 className="text-lg font-semibold">Today&apos;s medicines</h2>
+              <p className="tabular-nums text-muted-foreground">
+                {takenCount} of {data.medications.length} taken
+              </p>
             </div>
-            {SHOW_DEMO_TOOLS && (
-            <>
+
+            {data.medications.length === 0 && (
+              <p className="border-t border-border px-5 py-8 text-muted-foreground md:px-6">
+                {canManage
+                  ? "No medicines yet. Add the first one to start the reminders."
+                  : "No medicines yet. The primary caregiver can add them."}
+              </p>
+            )}
+
+            {(Object.keys(timeOfDayLabels) as TimeOfDay[]).map((time) => {
+              const meds = groupedMeds[time];
+              if (meds.length === 0) return null;
+              const Icon = timeIcons[time];
+              return (
+                <div key={time} className="border-t border-border px-5 py-4 md:px-6">
+                  <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                    <Icon className="h-4 w-4" />
+                    {timeOfDayLabels[time]}
+                  </h3>
+                  <ul className="divide-y divide-border">
+                    {meds.map((med) => {
+                      const overdue = overdueMeds.find((o) => o.medication.id === med.id);
+                      const look = getLocalMedMeta(med.id, med.name);
+                      return (
+                        <li key={med.id} className="flex items-center gap-3 py-3 sm:gap-4">
+                          <PillIcon
+                            color={med.color || look?.color}
+                            shape={med.shape || look?.shape}
+                            className={cn("w-12", med.taken && "opacity-40")}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={cn(
+                                "truncate font-semibold",
+                                med.taken && "text-muted-foreground",
+                              )}
+                            >
+                              {med.name}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {med.dosage}
+                              {med.time && ` · ${formatTime12h(med.time)}`}
+                              {overdue && (
+                                <span className="font-medium text-warning">
+                                  {" · "}
+                                  {overdue.delayFormatted}
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          {med.taken ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 text-sm font-medium text-success">
+                              <Check className="h-4 w-4" />
+                              Taken
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => markMedicationTaken(med.id, true)}
+                              aria-label={`Mark ${med.name} as taken`}
+                              className={quietButton}
+                            >
+                              Mark taken
+                            </button>
+                          )}
+                          {canManage && (
+                            <button
+                              onClick={() => setEditingMed(med)}
+                              aria-label={`Edit ${med.name}`}
+                              className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+
+            <div className="border-t border-border p-5 empty:hidden md:p-6">
+              <DailyClosure />
+            </div>
+          </section>
+
+          <aside className="space-y-8">
+            <section>
+              <h2 className="mb-2 font-semibold">Morning check-in</h2>
+              {todayWellness ? (
+                <>
+                  <p
+                    className={cn(
+                      "text-xl font-semibold",
+                      todayWellness.level === "great"
+                        ? "text-success"
+                        : todayWellness.level === "okay"
+                          ? "text-warning"
+                          : "text-destructive",
+                    )}
+                  >
+                    {todayWellness.level === "great"
+                      ? "Feeling great"
+                      : todayWellness.level === "okay"
+                        ? "Doing okay"
+                        : "Not feeling great"}
+                  </p>
+                  {todayWellness.note && (
+                    <p className="mt-1">&ldquo;{todayWellness.note}&rdquo;</p>
+                  )}
+                  {todayWellness.timestamp && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {formatClock(todayWellness.timestamp)}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted-foreground">Nothing recorded today</p>
+              )}
+              <button onClick={() => router.push("/caregiver/wellness")} className={sideLink}>
+                See past check-ins
+              </button>
+            </section>
+
+            <section className="border-t border-border pt-6">
+              <CareConfidence />
+            </section>
+
+            <section className="border-t border-border pt-6">
+              <h2 className="mb-2 font-semibold">This week</h2>
+              <ul className="space-y-2 text-sm leading-relaxed">
+                {getHumanInsights().map((insight) => (
+                  <li key={insight}>{insight}</li>
+                ))}
+              </ul>
+              <button onClick={() => router.push("/caregiver/analytics")} className={sideLink}>
+                See the full analysis
+              </button>
+            </section>
+
+            <section className="flex items-center justify-between gap-4 border-t border-border pt-6">
+              <div>
+                <h2 className="font-semibold">Record by voice</h2>
+                <p className="text-sm text-muted-foreground">
+                  Say which medicine was taken
+                </p>
+              </div>
+              <VoiceInput />
+            </section>
+
+            {data.timeline.length > 0 && (
+              <section className="border-t border-border pt-6">
+                <h2 className="mb-2 font-semibold">Recent activity</h2>
+                <ul className="space-y-2 text-sm">
+                  {data.timeline.slice(0, 5).map((event) => (
+                    <li key={event.id} className="flex justify-between gap-4">
+                      <span>{describeEvent(event)}</span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {formatClock(event.timestamp)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </aside>
+        </div>
+
+        {SHOW_DEMO_TOOLS && (
+          <section className="mt-12 flex flex-wrap items-center gap-2 border-t border-border pt-6 text-sm text-muted-foreground">
+            <span className="mr-2">Demo tools</span>
             <button
               onClick={() => {
-                setIsAlertDismissed(false);
                 setSimulateOverdue((prev) => {
                   const next = !prev;
                   if (next) {
@@ -283,15 +626,10 @@ export default function DashboardPage() {
                   return next;
                 });
               }}
-              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 active:scale-95 ${
-                simulateOverdue
-                  ? "bg-amber-500 text-slate-950 border-amber-600 shadow-sm"
-                  : "bg-secondary text-muted-foreground border-border hover:text-foreground"
-              }`}
-              title="Toggle simulated overdue dose alert to test it"
+              aria-pressed={simulateOverdue}
+              className={quietButton}
             >
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>{simulateOverdue ? "Overdue Active" : "Simulate Overdue"}</span>
+              {simulateOverdue ? "Stop overdue dose" : "Simulate overdue dose"}
             </button>
             <button
               onClick={() => {
@@ -299,543 +637,59 @@ export default function DashboardPage() {
                 setSentWellnessReminder(false);
                 setSimulateMissingWellness((prev) => !prev);
               }}
-              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 active:scale-95 ${
-                simulateMissingWellness
-                  ? "bg-orange-500 text-slate-950 border-orange-600 shadow-sm"
-                  : "bg-secondary text-muted-foreground border-border hover:text-foreground"
-              }`}
-              title="Toggle simulated missing morning wellness check-in alert"
+              aria-pressed={simulateMissingWellness}
+              className={quietButton}
             >
-              <Smile className="w-4 h-4 text-orange-500" />
-              <span>{simulateMissingWellness ? "Missing Wellness Active" : "Simulate Missing Check-in"}</span>
+              {simulateMissingWellness ? "Stop missing check-in" : "Simulate missing check-in"}
             </button>
-            </>
-            )}
-            <button
-              onClick={() => setShowSettings(true)}
-              aria-label="Settings"
-              className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-secondary flex items-center justify-center hover:bg-secondary/80 transition-all active:scale-95"
-            >
-              <Settings className="w-5 h-5 md:w-6 md:h-6" />
-            </button>
-          </div>
-        </header>
-
-        <PendingRequestsBanner />
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* LEFT COLUMN: Care Identity & Quick Tools */}
-          <div className="col-span-1 lg:col-span-3 space-y-8 order-2 lg:order-1">
-            <section className="bg-card border-2 border-border rounded-3xl p-6 shadow-sm">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center text-3xl shadow-inner">
-                  👤
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold">
-                    {data.careReceiver?.name}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">Care Receiver</p>
-                </div>
-              </div>
-              <div className="space-y-4">
-                <CareConfidence />
-                <div className="pt-4 border-t border-border flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Current Streak</span>
-                  <span className="font-bold text-sahay-success flex items-center gap-1">
-                    🔥 {data.currentStreak} days
-                  </span>
-                </div>
-              </div>
-            </section>
-
-            <section className="bg-primary text-primary-foreground rounded-3xl p-6 shadow-lg shadow-primary/20">
-              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <Plus className="w-5 h-5" />
-                Quick Action
-              </h3>
-              <div className="space-y-4">
-                {canManage ? (
-                  <button
-                    onClick={() => setShowAddForm(true)}
-                    className="w-full py-3 px-4 bg-white text-primary font-bold rounded-xl hover:bg-opacity-90 transition-all active:scale-95 shadow-md"
-                  >
-                    Add Medication
-                  </button>
-                ) : (
-                  <p className="text-sm text-white/80">
-                    Only the primary caregiver can add or change medicines.
-                  </p>
-                )}
-                <div className="pt-4 border-t border-white/20 flex flex-col items-center gap-2">
-                  <p className="text-xs font-medium text-white/80 uppercase tracking-wider">
-                    Voice Recording
-                  </p>
-                  <VoiceInput />
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* CENTER COLUMN: Today's Care Checklist & Alerts */}
-          <div className="col-span-1 lg:col-span-6 space-y-8 order-1 lg:order-2">
-            {/* Urgent Alerts Area */}
-            <div className="space-y-4">
-              {/* Overdue Medicine Alert Banner */}
-              {!isAlertDismissed && overdueMeds.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="bg-amber-500 text-slate-950 rounded-3xl p-5 md:p-6 shadow-xl shadow-amber-500/20 border-l-8 border-amber-800 overflow-hidden flex flex-col gap-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-12 h-12 rounded-2xl bg-black/10 flex items-center justify-center shrink-0">
-                        <AlertTriangle className="w-7 h-7 text-amber-950" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-xl font-extrabold text-slate-950">
-                            Overdue Medicine Alert
-                          </h3>
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-950 text-white">
-                            {overdueMeds.length} pending
-                          </span>
-                        </div>
-                        <p className="text-xs font-medium text-slate-900/80 mt-0.5">
-                          Action required to ensure consistent adherence
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={handleDismissOverdueAlert}
-                      className="w-8 h-8 rounded-full bg-black/10 hover:bg-black/20 text-slate-950 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                      title="Dismiss alert"
-                      aria-label="Dismiss alert"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-1 text-sm text-slate-950 bg-black/5 rounded-2xl p-3 border border-black/5">
-                    {overdueMeds.map((item) => (
-                      <p key={item.medication.id} className="leading-snug">
-                        <strong>{item.medication.name}</strong> ({item.medication.dosage}) was scheduled for {item.scheduledTimeFormatted} —{" "}
-                        <span className="font-bold underline text-amber-950">{item.delayFormatted}</span>
-                      </p>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-black/10">
-                    <button
-                      onClick={() => router.push("/caregiver/emergency")}
-                      className="px-4 py-2 bg-slate-950 text-white font-bold rounded-xl hover:bg-slate-900 transition-all flex items-center gap-2 text-sm shadow-md active:scale-95"
-                    >
-                      <Phone className="w-4 h-4" /> Call
-                    </button>
-                    <button
-                      onClick={() => handleSendReminder(overdueMeds[0])}
-                      disabled={sentReminders[overdueMeds[0]?.medication.id]}
-                      className="px-4 py-2 bg-white text-slate-950 font-bold rounded-xl hover:bg-slate-100 transition-all flex items-center gap-2 text-sm shadow-md active:scale-95 disabled:opacity-60"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      {sentReminders[overdueMeds[0]?.medication.id] ? "Sent ✓" : "Send Reminder"}
-                    </button>
-                    <button
-                      onClick={handleDismissOverdueAlert}
-                      className="px-4 py-2 bg-black/10 hover:bg-black/20 text-slate-950 font-bold rounded-xl text-sm transition-all border border-black/10 active:scale-95 cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Module 5: Morning Wellness Check-in Escalation Alert Banner */}
-              {isWellnessOverdue && (
-                <motion.div
-                  initial={{ opacity: 0, y: -20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-3xl p-6 shadow-xl shadow-amber-500/20 border-l-8 border-slate-950 flex flex-col gap-4 relative overflow-hidden"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-slate-950 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
-                        <AlertTriangle className="w-7 h-7" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-xl font-black tracking-tight text-slate-950">
-                            Morning Wellness Check-In Overdue
-                          </h2>
-                          <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-slate-950 text-amber-400">
-                            Action Needed
-                          </span>
-                        </div>
-                        <p className="text-sm font-semibold text-slate-900 mt-0.5">
-                          {data.careReceiver?.name || "Care Receiver"} has not completed their morning wellness check-in today.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={handleDismissWellnessAlert}
-                      className="p-2 rounded-xl bg-black/10 hover:bg-black/20 text-slate-950 transition-colors cursor-pointer"
-                      title="Dismiss alert"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-black/10">
-                    <button
-                      onClick={() => router.push("/caregiver/emergency")}
-                      className="px-4 py-2 bg-slate-950 text-white font-bold rounded-xl hover:bg-slate-900 transition-all flex items-center gap-2 text-sm shadow-md active:scale-95"
-                    >
-                      <Phone className="w-4 h-4" /> Call {data.careReceiver?.name || "Them"}
-                    </button>
-                    <button
-                      onClick={handleSendWellnessReminder}
-                      disabled={sentWellnessReminder}
-                      className="px-4 py-2 bg-white text-slate-950 font-bold rounded-xl hover:bg-slate-100 transition-all flex items-center gap-2 text-sm shadow-md active:scale-95 disabled:opacity-60"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      {sentWellnessReminder ? "Reminder Sent ✓" : "Send Friendly Message"}
-                    </button>
-                    <button
-                      onClick={handleDismissWellnessAlert}
-                      className="px-4 py-2 bg-black/10 hover:bg-black/20 text-slate-950 font-bold rounded-xl text-sm transition-all border border-black/10 active:scale-95 cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-              {activeHelpEvent && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="bg-destructive text-destructive-foreground rounded-3xl p-6 shadow-xl shadow-destructive/30 flex flex-col md:flex-row items-center justify-between gap-6 border-l-8 border-white/40 ring-4 ring-destructive/20"
-                >
-                  <div className="flex items-center gap-6">
-                    <div className="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                      <AlertTriangle className="w-10 h-10 text-white animate-bounce" />
-                    </div>
-                    <div>
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider mb-1">
-                        <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-                        🚨 Urgent SOS Active
-                      </div>
-                      <h3 className="text-xl md:text-2xl font-bold text-center md:text-left text-white">
-                        {data.careReceiver?.name || "Care Receiver"} Pressed SOS!
-                      </h3>
-                      <p className="text-white/90 text-center md:text-left text-sm mt-0.5">
-                        Emergency assistance requested. Audio alarm siren is ringing on your device.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap justify-center md:justify-end gap-3">
-                    <button
-                      onClick={() => setIsSirenMuted((prev) => !prev)}
-                      className="px-4 py-3 bg-white/20 text-white text-sm font-bold rounded-xl hover:bg-white/30 transition-all flex items-center gap-2"
-                      title={isSirenMuted ? "Unmute alarm siren" : "Mute alarm siren"}
-                    >
-                      {isSirenMuted ? "🔇 Unmute Siren" : "🔊 Silence Siren"}
-                    </button>
-                    <button
-                      onClick={() => router.push("/caregiver/emergency")}
-                      className="px-5 py-3 bg-white text-destructive font-bold text-sm rounded-xl hover:bg-white/90 transition-all flex items-center gap-2 shadow-md"
-                    >
-                      <Phone className="w-4 h-4" /> Call Senior
-                    </button>
-                    <button
-                      onClick={() => {
-                        stopCaregiverEmergencySiren();
-                        resolveHelpRequest();
-                      }}
-                      className="px-5 py-3 bg-destructive-foreground/15 text-white border border-white/30 text-sm font-bold rounded-xl hover:bg-white/20 transition-all flex items-center gap-2"
-                    >
-                      <Check className="w-4 h-4" /> Resolve SOS
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
-              {data.safetyCheck.status === "escalating" && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="bg-destructive text-destructive-foreground rounded-3xl p-6 shadow-xl shadow-destructive/30 flex flex-col md:flex-row items-center justify-between gap-6 border-l-8 border-white/30"
-                >
-                  <div className="flex items-center gap-6">
-                    <div className="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center">
-                      <ShieldAlert className="w-10 h-10 text-white" />
-                    </div>
-                    <div>
-                      <h3 className="text-xl md:text-2xl font-bold text-center md:text-left">
-                        Safety Alert: No Response
-                      </h3>
-                      <p className="text-white/80 text-center md:text-left">
-                        {data.careReceiver?.name} has not responded to the
-                        safety check.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap justify-center md:justify-end gap-3">
-                    <button
-                      onClick={() => router.push("/caregiver/emergency")}
-                      className="px-6 py-3 bg-white text-destructive font-bold rounded-xl hover:bg-opacity-90 transition-all flex items-center gap-2"
-                    >
-                      <Phone className="w-5 h-5" /> Call Now
-                    </button>
-                    <button
-                      onClick={() => router.push("/caregiver/messages")}
-                      className="px-6 py-3 bg-destructive-dark text-white font-bold rounded-xl hover:bg-destructive-dark/80 transition-all flex items-center gap-2"
-                    >
-                      <MessageCircle className="w-5 h-5" /> Message
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </div>
-
-            {/* One-tap mark-as-taken for pending doses and refill warnings */}
-            <QuickPillActions />
-
-            {/* Medication Checklist */}
-            <section className="bg-card border-2 border-border rounded-3xl p-6 md:p-8 shadow-sm">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
-                <div>
-                  <h2 className="text-2xl font-bold">Today's Checklist</h2>
-                  <p className="text-muted-foreground">
-                    Ensure all medications are administered
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 px-4 py-2 bg-secondary rounded-full text-sm font-medium w-fit">
-                  <Pill className="w-4 h-4 text-primary" />
-                  <span>
-                    {data.medications.filter((m) => m.taken).length} /{" "}
-                    {data.medications.length} Taken
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-8">
-                {(Object.keys(timeOfDayLabels) as TimeOfDay[]).map((time) => {
-                  const meds = groupedMeds[time];
-                  if (meds.length === 0) return null;
-                  const Icon = timeIcons[time];
-                  return (
-                    <div key={time} className="space-y-4">
-                      <div className="flex items-center gap-3 text-muted-foreground mb-2">
-                        <Icon className="w-5 h-5" />
-                        <h3 className="text-lg font-semibold uppercase tracking-wider">
-                          {timeOfDayLabels[time]}
-                        </h3>
-                      </div>
-                      <div className="grid grid-cols-1 gap-3">
-                        {meds.map((med) => {
-                          const overdueInfo = overdueMeds.find((o) => o.medication.id === med.id);
-                          return (
-                            <motion.div
-                              key={med.id}
-                              className={`p-4 rounded-2xl border-2 transition-all flex items-center justify-between ${
-                                med.taken
-                                  ? "bg-sahay-success/5 border-sahay-success/20"
-                                  : overdueInfo
-                                    ? "bg-amber-500/10 border-amber-500/40"
-                                    : "bg-card border-border hover:border-primary/30"
-                              }`}
-                              whileHover={{ x: 5 }}
-                            >
-                              <div className="flex items-center gap-4">
-                                <div
-                                  className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                                    med.taken
-                                      ? "bg-sahay-success text-white"
-                                      : overdueInfo
-                                        ? "bg-amber-500/20 text-amber-600 dark:text-amber-400 animate-pulse"
-                                        : "bg-secondary text-muted-foreground"
-                                  }`}
-                                >
-                                  {med.taken ? (
-                                    <Check className="w-6 h-6" />
-                                  ) : overdueInfo ? (
-                                    <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                                  ) : (
-                                    <Clock className="w-6 h-6" />
-                                  )}
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <p
-                                      className={`text-lg font-bold ${
-                                        med.taken
-                                          ? "text-muted-foreground line-through"
-                                          : "text-foreground"
-                                      }`}
-                                    >
-                                      {med.name}
-                                    </p>
-                                    {overdueInfo && (
-                                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 animate-pulse">
-                                        {overdueInfo.delayFormatted}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-sm text-muted-foreground">
-                                    {med.dosage} •{" "}
-                                    {med.time
-                                      ? formatTime12h(med.time)
-                                      : "As needed"}
-                                  </p>
-                                </div>
-                              </div>
-                              {canManage && (
-                                <button
-                                  onClick={() => setEditingMed(med)}
-                                  aria-label={`Edit ${med.name}`}
-                                  className="p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
-                                >
-                                  <Settings className="w-5 h-5" />
-                                </button>
-                              )}
-                            </motion.div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-12 pt-8 border-t border-border">
-                <DailyClosure />
-              </div>
-            </section>
-          </div>
-
-          {/* RIGHT COLUMN: Insights & Wellness */}
-          <div className="col-span-1 lg:col-span-3 space-y-8 order-3">
-            <section className="bg-card border-2 border-border rounded-3xl p-6 shadow-sm">
-              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <Smile className="w-5 h-5 text-sahay-success" />
-                Wellness Snapshot
-              </h3>
-              <div className="space-y-4">
-                {todayWellness ? (
-                  <div
-                    className={`p-4 border-2 rounded-2xl ${
-                      todayWellness.level === "great"
-                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200"
-                        : todayWellness.level === "okay"
-                        ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200"
-                        : "bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-200"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="text-xs font-bold uppercase tracking-wider opacity-80">
-                        Today's Status
-                      </p>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-background/60 shadow-xs">
-                        {todayWellness.timestamp
-                          ? new Date(todayWellness.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                          : "Today"}
-                      </span>
-                    </div>
-                    <p className="text-lg font-bold">
-                      {todayWellness.level === "great"
-                        ? "🟢 Feeling Great"
-                        : todayWellness.level === "okay"
-                        ? "🟡 Doing Okay"
-                        : "🔴 Not Feeling Great"}
-                    </p>
-                    {todayWellness.note && (
-                      <p className="text-xs mt-2 italic opacity-90 bg-background/40 p-2 rounded-lg">
-                        &ldquo;{todayWellness.note}&rdquo;
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="p-4 bg-secondary/50 border border-border rounded-2xl text-center">
-                    <p className="text-sm font-semibold text-foreground">Pending Check-in</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      No morning check-in recorded yet for today.
-                    </p>
-                  </div>
-                )}
-                <button
-                  onClick={() => router.push("/caregiver/wellness")}
-                  className="w-full py-3 text-sm font-medium text-center text-primary hover:underline cursor-pointer"
-                >
-                  View Wellness Trends →
-                </button>
-              </div>
-            </section>
-
-            <section className="bg-card border-2 border-border rounded-3xl p-6 shadow-sm">
-              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <User className="w-5 h-5 text-sahay-blue" />
-                AI Human Insights
-              </h3>
-              <div className="space-y-4">
-                {getHumanInsights().map((insight, idx) => (
-                  <div
-                    key={idx}
-                    className={cn(
-                      "p-4 bg-secondary/50 rounded-2xl border-l-4",
-                      idx % 3 === 0
-                        ? "border-sahay-blue"
-                        : idx % 3 === 1
-                        ? "border-sahay-pending"
-                        : "border-sahay-sage"
-                    )}
-                  >
-                    <p className="text-sm leading-relaxed text-foreground">
-                      &ldquo;{insight}&rdquo;
-                    </p>
-                  </div>
-                ))}
-                <button
-                  onClick={() => router.push("/caregiver/analytics")}
-                  className="w-full py-3 text-sm font-medium text-center text-primary hover:underline"
-                >
-                  Explore Full Analysis →
-                </button>
-              </div>
-            </section>
-
-            <section className="bg-card border-2 border-border rounded-3xl p-6 shadow-sm">
-              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-sahay-sage" />
-                Recent Activity
-              </h3>
-              <div className="space-y-3">
-                {data.timeline.slice(0, 5).map((event) => (
-                  <div
-                    key={event.id}
-                    className="flex gap-3 p-2 border-b border-border last:border-0"
-                  >
-                    <div
-                      className={`w-2 h-2 rounded-full mt-2 shrink-0 ${event.type === "medication_taken" ? "bg-sahay-success" : "bg-sahay-blue"}`}
-                    />
-                    <div>
-                      <p className="text-xs font-bold">
-                        {event.medicationName || event.type.replace(/_/g, " ")}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {new Date(event.timestamp).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        </div>
+          </section>
+        )}
       </div>
     </CaregiverLayout>
+  );
+}
+
+const buttonBase =
+  "inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors";
+const primaryButton = `${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`;
+const quietButton = `${buttonBase} border border-border bg-card hover:bg-secondary disabled:text-muted-foreground disabled:hover:bg-card`;
+const onRedButton = `${buttonBase} border border-white/40 hover:bg-white/10`;
+const sideLink = "mt-2 text-sm font-medium text-primary hover:underline";
+
+function formatClock(iso: string) {
+  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** Something worth a look today, with its actions on the right. */
+function Notice({
+  title,
+  detail,
+  onDismiss,
+  children,
+}: {
+  title: string;
+  detail: string;
+  onDismiss?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <h2 className="font-semibold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{detail}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        {children}
+        {onDismiss && (
+          <button
+            onClick={onDismiss}
+            aria-label={`Dismiss: ${title}`}
+            className="ml-auto rounded-lg p-2 text-muted-foreground transition-colors hover:bg-warning/10 hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
