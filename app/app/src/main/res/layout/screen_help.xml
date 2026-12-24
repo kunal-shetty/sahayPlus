@@ -1,0 +1,14 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Scroll">
+    <LinearLayout style="@style/Page">
+        <ImageButton android:id="@+id/back" style="@style/Round" android:contentDescription="Back" android:src="@drawable/ic_back" />
+        <ImageView android:layout_width="84dp" android:layout_height="84dp" android:layout_marginTop="16dp" android:background="@drawable/tile" android:backgroundTint="@color/rose" android:importantForAccessibility="no" android:padding="22dp" android:src="@drawable/ic_sos" app:tint="@color/rose_ink" />
+        <TextView android:id="@+id/title" style="@style/T.Big" android:accessibilityLiveRegion="polite" android:layout_marginTop="16dp" />
+        <TextView android:id="@+id/text" style="@style/T" android:layout_marginTop="6dp" android:textSize="19sp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/cancel" style="@style/Btn.Big" android:text="Cancel, I\'m fine" android:layout_marginTop="24dp" android:minHeight="96dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/now" style="@style/Btn.BadBig" android:text="Send it now" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/retry" style="@style/Btn.BadBig" android:text="Send for help" app:icon="@drawable/ic_sos" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/safe" style="@style/Btn.Big" android:text="I\'m safe now" app:icon="@drawable/ic_check" />
+        <TextView style="@style/T.H2" android:text="Call someone" />
+        <LinearLayout android:id="@+id/contacts" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
