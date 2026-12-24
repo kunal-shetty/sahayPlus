@@ -16,20 +16,26 @@ pipeline {
     stages {
         stage('Installation') {
             steps {
-                sh 'npm ci'
+                dir('web') {
+                    sh 'npm ci'
+                }
             }
         }
 
         stage('Build') {
             steps {
-                sh 'npm run build'
+                dir('web') {
+                    sh 'npm run build'
+                }
             }
         }
 
         stage('E2E Tests') {
             steps {
                 // Chromium ships with the image; keep its tag equal to the @playwright/test version.
-                sh 'npm run test:e2e -- --project=chromium --reporter=list,html'
+                dir('web') {
+                    sh 'npm run test:e2e -- --project=chromium --reporter=list,html'
+                }
             }
             post {
                 always {
@@ -38,7 +44,7 @@ pipeline {
                         allowMissing: false,
                         alwaysLinkToLastBuild: true,
                         keepAll: true,
-                        reportDir: 'playwright-report',
+                        reportDir: 'web/playwright-report',
                         reportFiles: 'index.html',
                         reportName: 'Playwright E2E Report'
                     ])
