@@ -282,8 +282,8 @@ insert into public.pharmacist_contacts (care_relationship_id, name, phone, addre
 -- 12. notifications (caregiver)
 -- -----------------------------------------------------------------------------
 -- Medication Taken: one per dose Harsh confirmed himself
-insert into public.notifications (user_id, title, body, created_at, sent_at)
-select 'a145aa99-d6a4-4981-9582-f481d3226236', 'Medication Taken',
+insert into public.notifications (user_id, type, title, body, created_at, sent_at)
+select 'a145aa99-d6a4-4981-9582-f481d3226236', 'medication_taken'::notification_type, 'Medication Taken',
        'Harsh took ' || m.name, l.taken_at + interval '2 seconds', l.taken_at + interval '1 second'
 from public.medication_logs l
 join public.medications m on m.id = l.medication_id
@@ -291,8 +291,8 @@ where m.care_relationship_id = '6bf08cde-e688-4991-8609-ae77bbeaf981'
   and l.taken and l.marked_by = '4b3d2d00-e4fa-437b-8abd-16cde56cb5f7';
 
 -- Missed Dose Alert: one per missed dose, 60 min after schedule
-insert into public.notifications (user_id, title, body, created_at, sent_at)
-select 'a145aa99-d6a4-4981-9582-f481d3226236', '⚠️ Missed Dose Alert',
+insert into public.notifications (user_id, type, title, body, created_at, sent_at)
+select 'a145aa99-d6a4-4981-9582-f481d3226236', 'safety_alert'::notification_type, 'Missed dose',
        'Harsh has not confirmed ' || m.name || ' (' || m.dosage || '). Scheduled 60m ago.',
        ((l.date + m.time + interval '60 minutes') at time zone 'Asia/Kolkata'),
        ((l.date + m.time + interval '60 minutes') at time zone 'Asia/Kolkata')
@@ -301,9 +301,9 @@ join public.medications m on m.id = l.medication_id
 where m.care_relationship_id = '6bf08cde-e688-4991-8609-ae77bbeaf981'
   and not l.taken;
 
-insert into public.notifications (user_id, title, body, created_at, sent_at) values
-  ('a145aa99-d6a4-4981-9582-f481d3226236', '⚠️ Refill Needed Soon', 'Amlodipine has only 4 days of supply left for Harsh.', '2026-10-30 19:00:00+05:30', '2026-10-30 19:00:00+05:30'),
-  ('a145aa99-d6a4-4981-9582-f481d3226236', 'Safety Check', 'Harsh reported not feeling great. A safety check was sent.', '2026-10-22 11:00:00+05:30', '2026-10-22 11:00:00+05:30'),
-  ('a145aa99-d6a4-4981-9582-f481d3226236', 'Harsh is okay', 'Harsh responded to the safety check: I''m fine.', '2026-10-22 11:44:02+05:30', '2026-10-22 11:44:02+05:30');
+insert into public.notifications (user_id, type, title, body, created_at, sent_at) values
+  ('a145aa99-d6a4-4981-9582-f481d3226236', 'refill_warning', 'Refill needed soon', 'Amlodipine has only 4 days of supply left for Harsh.', '2026-10-30 19:00:00+05:30', '2026-10-30 19:00:00+05:30'),
+  ('a145aa99-d6a4-4981-9582-f481d3226236', 'safety_alert', 'Safety check', 'Harsh reported not feeling great. A safety check was sent.', '2026-10-22 11:00:00+05:30', '2026-10-22 11:00:00+05:30'),
+  ('a145aa99-d6a4-4981-9582-f481d3226236', 'safety_alert', 'Harsh is okay', 'Harsh responded to the safety check: I''m fine.', '2026-10-22 11:44:02+05:30', '2026-10-22 11:44:02+05:30');
 
 commit;
