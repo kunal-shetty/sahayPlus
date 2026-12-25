@@ -12,6 +12,7 @@ import {
   copyText,
   field,
   linkButton,
+  page,
   PageHeader,
   primaryButton,
   quietButton,
@@ -109,191 +110,189 @@ export default function PharmacistPage() {
   };
 
   return (
-    <div className="p-6">
-      <div className="mx-auto max-w-6xl space-y-8">
-        <PageHeader
-          title="Pharmacist panel"
-          description="Order refills and keep track of how much is left"
-        />
+    <div className={page}>
+      <PageHeader
+        title="Pharmacist panel"
+        description="Order refills and keep track of how much is left"
+      />
 
-        <section className={cn(card, "grid grid-cols-1 gap-6 p-6 md:grid-cols-2")}>
-          <div>
-            <div className="mb-1 flex items-baseline justify-between gap-4">
-              <h2 className="text-lg font-semibold">Local pharmacy</h2>
-              {!editingContact && (
-                <button
-                  onClick={() => {
-                    setName(chemistName);
-                    setPhone(chemistPhone);
-                    setEditingContact(true);
-                  }}
-                  aria-label="Edit pharmacy"
-                  className={linkButton}
-                >
-                  Edit
-                </button>
-              )}
-            </div>
-            {editingContact ? (
-              <div className="mt-2 space-y-2">
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Pharmacy name"
-                  aria-label="Pharmacy name"
-                  className={field}
-                />
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="WhatsApp number, e.g. +91 98765 43210"
-                  aria-label="WhatsApp number"
-                  className={field}
-                />
-                <EditActions onSave={handleSaveContact} onCancel={() => setEditingContact(false)} />
-              </div>
-            ) : (
-              <>
-                <p>{chemistName || "Not added yet"}</p>
-                {chemistPhone && <p className="text-sm text-muted-foreground">{chemistPhone}</p>}
-              </>
+      <section className={cn(card, "grid grid-cols-1 gap-6 p-6 md:grid-cols-2")}>
+        <div>
+          <div className="mb-1 flex items-baseline justify-between gap-4">
+            <h2 className="text-lg font-semibold">Local pharmacy</h2>
+            {!editingContact && (
+              <button
+                onClick={() => {
+                  setName(chemistName);
+                  setPhone(chemistPhone);
+                  setEditingContact(true);
+                }}
+                aria-label="Edit pharmacy"
+                className={linkButton}
+              >
+                Edit
+              </button>
             )}
           </div>
-
-          <div>
-            <div className="mb-1 flex items-baseline justify-between gap-4">
-              <h2 className="text-lg font-semibold">Delivery address</h2>
-              {!editingAddress && (
-                <button
-                  onClick={() => {
-                    setAddressInput(deliveryAddress);
-                    setEditingAddress(true);
-                  }}
-                  aria-label="Edit delivery address"
-                  className={linkButton}
-                >
-                  Edit
-                </button>
-              )}
+          {editingContact ? (
+            <div className="mt-2 space-y-2">
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Pharmacy name"
+                aria-label="Pharmacy name"
+                className={field}
+              />
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="WhatsApp number, e.g. +91 98765 43210"
+                aria-label="WhatsApp number"
+                className={field}
+              />
+              <EditActions onSave={handleSaveContact} onCancel={() => setEditingContact(false)} />
             </div>
-            {editingAddress ? (
-              <div className="mt-2 space-y-2">
-                <input
-                  type="text"
-                  value={addressInput}
-                  onChange={(e) => setAddressInput(e.target.value)}
-                  placeholder="Address and landmark"
-                  aria-label="Delivery address"
-                  className={field}
-                />
-                <EditActions onSave={handleSaveAddress} onCancel={() => setEditingAddress(false)} />
-              </div>
-            ) : (
-              <>
-                <p>{deliveryAddress || "Not added yet"}</p>
-                <p className="text-sm text-muted-foreground">
-                  Added to refill orders. Saved on this device.
-                </p>
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className={cn(card, "p-6")}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">Chemist direct refill</h2>
-            <Segmented<"low_stock" | "all">
-              label="Medicines in the order"
-              value={lowOnly ? "low_stock" : "all"}
-              onChange={setRefillScope}
-              options={[
-                {
-                  value: "low_stock",
-                  label: `Running low (${lowSupplyMeds.length})`,
-                  disabled: lowSupplyMeds.length === 0,
-                },
-                { value: "all", label: `All (${data.medications.length})` },
-              ]}
-            />
-          </div>
-
-          {hasMeds ? (
-            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-secondary p-4 text-sm">
-              {refillMessage}
-            </p>
           ) : (
-            <p className="text-muted-foreground">Add a medicine first to order a refill</p>
+            <>
+              <p>{chemistName || "Not added yet"}</p>
+              {chemistPhone && <p className="text-sm text-muted-foreground">{chemistPhone}</p>}
+            </>
           )}
+        </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            <p role="status" className="text-sm text-destructive">
-              {copyState === "failed" && "Could not copy. Select the text instead."}
-            </p>
-            <button onClick={handleCopy} disabled={!hasMeds} className={quietButton}>
-              {copyState === "copied" ? (
-                <Check className="h-4 w-4 text-success" />
-              ) : (
-                <Copy className="h-4 w-4" />
-              )}
-              {copyState === "copied" ? "Copied" : "Copy text"}
-            </button>
-            <button
-              onClick={() => sendOrder(refillMessage)}
-              disabled={!hasMeds}
-              className={primaryButton}
-            >
-              <MessageCircle className="h-4 w-4" />
-              1-tap WhatsApp refill
-            </button>
+        <div>
+          <div className="mb-1 flex items-baseline justify-between gap-4">
+            <h2 className="text-lg font-semibold">Delivery address</h2>
+            {!editingAddress && (
+              <button
+                onClick={() => {
+                  setAddressInput(deliveryAddress);
+                  setEditingAddress(true);
+                }}
+                aria-label="Edit delivery address"
+                className={linkButton}
+              >
+                Edit
+              </button>
+            )}
           </div>
-        </section>
+          {editingAddress ? (
+            <div className="mt-2 space-y-2">
+              <input
+                type="text"
+                value={addressInput}
+                onChange={(e) => setAddressInput(e.target.value)}
+                placeholder="Address and landmark"
+                aria-label="Delivery address"
+                className={field}
+              />
+              <EditActions onSave={handleSaveAddress} onCancel={() => setEditingAddress(false)} />
+            </div>
+          ) : (
+            <>
+              <p>{deliveryAddress || "Not added yet"}</p>
+              <p className="text-sm text-muted-foreground">
+                Added to refill orders. Saved on this device.
+              </p>
+            </>
+          )}
+        </div>
+      </section>
 
-        <section className={cn(card, "overflow-hidden")}>
-          <div className="p-6 pb-4">
-            <h2 className="text-lg font-semibold">Medication notes</h2>
-            <p className="text-sm text-muted-foreground">
-              Days left for each medicine, and what the pharmacist said about it
-            </p>
-          </div>
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-left text-sm">
-              <thead className="text-muted-foreground">
-                <tr className="border-y border-border">
-                  <th className="px-6 py-3 font-medium">Medicine</th>
-                  <th className="px-3 py-3 font-medium">Supply</th>
-                  <th className="px-3 py-3 font-medium">Pharmacist note</th>
-                  <th className="px-6 py-3">
-                    <span className="sr-only">Actions</span>
-                  </th>
+      <section className={cn(card, "p-6")}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Chemist direct refill</h2>
+          <Segmented<"low_stock" | "all">
+            label="Medicines in the order"
+            value={lowOnly ? "low_stock" : "all"}
+            onChange={setRefillScope}
+            options={[
+              {
+                value: "low_stock",
+                label: `Running low (${lowSupplyMeds.length})`,
+                disabled: lowSupplyMeds.length === 0,
+              },
+              { value: "all", label: `All (${data.medications.length})` },
+            ]}
+          />
+        </div>
+
+        {hasMeds ? (
+          <p className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-secondary p-4 text-sm">
+            {refillMessage}
+          </p>
+        ) : (
+          <p className="text-muted-foreground">Add a medicine first to order a refill</p>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          <p role="status" className="text-sm text-destructive">
+            {copyState === "failed" && "Could not copy. Select the text instead."}
+          </p>
+          <button onClick={handleCopy} disabled={!hasMeds} className={quietButton}>
+            {copyState === "copied" ? (
+              <Check className="h-4 w-4 text-success" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            {copyState === "copied" ? "Copied" : "Copy text"}
+          </button>
+          <button
+            onClick={() => sendOrder(refillMessage)}
+            disabled={!hasMeds}
+            className={primaryButton}
+          >
+            <MessageCircle className="h-4 w-4" />
+            1-tap WhatsApp refill
+          </button>
+        </div>
+      </section>
+
+      <section className={cn(card, "overflow-hidden")}>
+        <div className="p-6 pb-4">
+          <h2 className="text-lg font-semibold">Medication notes</h2>
+          <p className="text-sm text-muted-foreground">
+            Days left for each medicine, and what the pharmacist said about it
+          </p>
+        </div>
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[48rem] text-left text-sm">
+            <thead className="text-muted-foreground">
+              <tr className="border-y border-border">
+                <th className="px-6 py-3 font-medium">Medicine</th>
+                <th className="px-3 py-3 font-medium">Supply</th>
+                <th className="px-3 py-3 font-medium">Pharmacist note</th>
+                <th className="px-6 py-3">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {data.medications.map((med) => (
+                <MedicineRow
+                  key={med.id}
+                  med={med}
+                  onOrder={() => sendOrder(buildOrder([med]))}
+                  onRestock={() => {
+                    updateRefillStatus(med.id, (med.refillDaysLeft || 0) + 30);
+                    addTimelineEvent("refill_noted", med.id, "30 days of supply added");
+                  }}
+                  onSaveNote={(note) => addPharmacistNote(med.id, note)}
+                />
+              ))}
+              {!hasMeds && (
+                <tr>
+                  <td colSpan={4} className="px-6 py-8 text-muted-foreground">
+                    No medicines added yet
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {data.medications.map((med) => (
-                  <MedicineRow
-                    key={med.id}
-                    med={med}
-                    onOrder={() => sendOrder(buildOrder([med]))}
-                    onRestock={() => {
-                      updateRefillStatus(med.id, (med.refillDaysLeft || 0) + 30);
-                      addTimelineEvent("refill_noted", med.id, "30 days of supply added");
-                    }}
-                    onSaveNote={(note) => addPharmacistNote(med.id, note)}
-                  />
-                ))}
-                {!hasMeds && (
-                  <tr>
-                    <td colSpan={4} className="px-6 py-8 text-muted-foreground">
-                      No medicines added yet
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
