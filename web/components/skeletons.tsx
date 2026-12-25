@@ -27,10 +27,10 @@ const fadeIn = {
 /** Caregiver home while its data loads: header, medicine list, side column. */
 export function CaregiverHomeSkeleton() {
     return (
-        <main className="mx-auto max-w-6xl p-4 md:p-8" aria-busy="true" aria-label="Loading">
+        <div className="mx-auto w-full max-w-6xl p-4 md:p-8 2xl:max-w-7xl" aria-busy="true" aria-label="Loading">
             <Skeleton className="h-9 w-56" />
             <Skeleton className="mt-2 h-5 w-72 max-w-full" />
-            <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="mt-10 grid gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
                 <div className="space-y-6 rounded-2xl border border-border bg-card p-6">
                     {[1, 2, 3, 4].map((i) => (
                         <div key={i} className="flex items-center gap-4">
@@ -48,7 +48,7 @@ export function CaregiverHomeSkeleton() {
                     <Skeleton className="h-4 w-3/4" />
                 </div>
             </div>
-        </main>
+        </div>
     );
 }
 
