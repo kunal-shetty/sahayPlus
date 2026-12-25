@@ -11,7 +11,7 @@
             <com.google.android.material.textfield.TextInputEditText android:id="@+id/dosage" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="text" android:textSize="18sp" android:maxLength="50" android:importantForAutofill="no" />
         </com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.button.MaterialButton android:id="@+id/time" style="@style/Btn.Soft" android:text="" app:icon="@drawable/ic_clock" />
-        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="In simple words, what it\'s for (optional)">
+        <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="What it\'s for (optional)">
             <com.google.android.material.textfield.TextInputEditText android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapSentences|textMultiLine" android:textSize="18sp" android:maxLength="300" android:importantForAutofill="no" />
         </com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Days of medicine left (optional)">
