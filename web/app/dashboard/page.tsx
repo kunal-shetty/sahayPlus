@@ -41,6 +41,7 @@ import { CareConfidence } from "@/components/caregiver/care-confidence";
 import { DailyClosure } from "@/components/caregiver/daily-closure";
 import { CaregiverLayout } from "@/components/caregiver/caregiver-layout";
 import { VoiceInput } from "@/components/caregiver/voice-input";
+import { pageWidth, primaryButton, quietButton } from "@/components/caregiver/ui";
 import { PillIcon } from "@/components/pill-visualizer";
 import { CaregiverHomeSkeleton } from "@/components/skeletons";
 import { getLocalMedMeta } from "@/lib/medication-meta";
@@ -226,22 +227,32 @@ export default function DashboardPage() {
   };
 
   if (!isAllowed || isLoading || isDataLoading) {
-    return <CaregiverHomeSkeleton />;
+    return (
+      <CaregiverLayout>
+        <CaregiverHomeSkeleton />
+      </CaregiverLayout>
+    );
   }
 
   if (showAddForm || editingMed) {
     return (
-      <MedicationForm
-        medication={editingMed}
-        onClose={() => {
-          setShowAddForm(false);
-          setEditingMed(null);
-        }}
-      />
+      <CaregiverLayout>
+        <MedicationForm
+          medication={editingMed}
+          onClose={() => {
+            setShowAddForm(false);
+            setEditingMed(null);
+          }}
+        />
+      </CaregiverLayout>
     );
   }
   if (showSettings)
-    return <SettingsPanel onClose={() => setShowSettings(false)} />;
+    return (
+      <CaregiverLayout>
+        <SettingsPanel onClose={() => setShowSettings(false)} />
+      </CaregiverLayout>
+    );
 
   const receiverName = data.careReceiver?.name || "Your care receiver";
   const takenCount = data.medications.filter((m) => m.taken).length;
@@ -253,8 +264,8 @@ export default function DashboardPage() {
 
   return (
     <CaregiverLayout>
-      <div className="mx-auto max-w-6xl p-4 md:p-8">
-        <header className="mb-8 flex min-h-44 items-start justify-between gap-4 rounded-2xl bg-[url(/art/hero.svg)] bg-cover bg-center p-5 md:p-7">
+      <div className={cn(pageWidth, "p-4 md:p-8")}>
+        <header className="mb-8 flex min-h-44 flex-col items-start justify-between gap-4 sm:flex-row rounded-2xl bg-[url(/art/hero.svg)] bg-cover bg-center p-5 md:p-7">
           <div>
             <h1 className="text-2xl font-extrabold md:text-4xl">{receiverName}</h1>
             <p className="mt-1 font-medium text-foreground">
@@ -289,13 +300,11 @@ export default function DashboardPage() {
           </div>
         </header>
 
-        <PendingRequestsBanner />
-
-        <div className="mb-8 space-y-3 empty:hidden">
+        <div className="mb-6 space-y-3 empty:hidden">
           {activeHelpEvent && (
             <section
               role="alert"
-              className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground md:flex-row md:items-center md:justify-between"
+              className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground xl:flex-row xl:items-center xl:justify-between"
             >
               <div className="flex items-start gap-3">
                 <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" />
@@ -344,7 +353,7 @@ export default function DashboardPage() {
           {isSafetyCheckUnanswered && (
             <section
               role="alert"
-              className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground md:flex-row md:items-center md:justify-between"
+              className="flex flex-col gap-4 rounded-xl bg-destructive p-5 text-destructive-foreground xl:flex-row xl:items-center xl:justify-between"
             >
               <div className="flex items-start gap-3">
                 <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" />
@@ -445,101 +454,121 @@ export default function DashboardPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <section className="rounded-2xl border border-border bg-card">
-            <div className="flex items-baseline justify-between gap-4 px-5 pb-4 pt-5 md:px-6">
-              <h2 className="text-lg font-semibold">Today&apos;s medicines</h2>
-              <p className="tabular-nums text-muted-foreground">
-                {takenCount} of {data.medications.length} taken
-              </p>
-            </div>
+        <PendingRequestsBanner />
 
-            {data.medications.length === 0 && (
-              <p className="border-t border-border px-5 py-8 text-muted-foreground md:px-6">
-                {canManage
-                  ? "No medicines yet. Add the first one to start the reminders."
-                  : "No medicines yet. The primary caregiver can add them."}
-              </p>
-            )}
+        <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="space-y-8">
+            <section className="rounded-2xl border border-border bg-card">
+              <div className="flex items-baseline justify-between gap-4 px-5 pb-4 pt-5 md:px-6">
+                <h2 className="text-lg font-semibold">Today&apos;s medicines</h2>
+                <p className="tabular-nums text-muted-foreground">
+                  {takenCount} of {data.medications.length} taken
+                </p>
+              </div>
 
-            {(Object.keys(timeOfDayLabels) as TimeOfDay[]).map((time) => {
-              const meds = groupedMeds[time];
-              if (meds.length === 0) return null;
-              const Icon = timeIcons[time];
-              return (
-                <div key={time} className="border-t border-border px-5 py-4 md:px-6">
-                  <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                    <Icon className="h-4 w-4" />
-                    {timeOfDayLabels[time]}
-                  </h3>
-                  <ul className="divide-y divide-border">
-                    {meds.map((med) => {
-                      const overdue = overdueMeds.find((o) => o.medication.id === med.id);
-                      const look = getLocalMedMeta(med.id, med.name);
-                      return (
-                        <li key={med.id} className="flex items-center gap-3 py-3 sm:gap-4">
-                          <PillIcon
-                            color={med.color || look?.color}
-                            shape={med.shape || look?.shape}
-                            className={cn("w-12", med.taken && "opacity-40")}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={cn(
-                                "truncate font-semibold",
-                                med.taken && "text-muted-foreground",
-                              )}
-                            >
-                              {med.name}
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              {med.dosage}
-                              {med.time && ` · ${formatTime12h(med.time)}`}
-                              {overdue && (
-                                <span className="font-medium text-warning">
-                                  {" · "}
-                                  {overdue.delayFormatted}
-                                </span>
-                              )}
-                            </p>
-                          </div>
-                          {med.taken ? (
-                            <span className="inline-flex items-center gap-1.5 px-3 text-sm font-medium text-success">
-                              <Check className="h-4 w-4" />
-                              Taken
-                            </span>
-                          ) : (
-                            <button
-                              onClick={() => markMedicationTaken(med.id, true)}
-                              aria-label={`Mark ${med.name} as taken`}
-                              className={quietButton}
-                            >
-                              Mark taken
-                            </button>
-                          )}
-                          {canManage && (
-                            <button
-                              onClick={() => setEditingMed(med)}
-                              aria-label={`Edit ${med.name}`}
-                              className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
+              {data.medications.length === 0 && (
+                <p className="border-t border-border px-5 py-8 text-muted-foreground md:px-6">
+                  {canManage
+                    ? "No medicines yet. Add the first one to start the reminders."
+                    : "No medicines yet. The primary caregiver can add them."}
+                </p>
+              )}
+
+              {(Object.keys(timeOfDayLabels) as TimeOfDay[]).map((time) => {
+                const meds = groupedMeds[time];
+                if (meds.length === 0) return null;
+                const Icon = timeIcons[time];
+                return (
+                  <div key={time} className="border-t border-border px-5 py-4 md:px-6">
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                      <Icon className="h-4 w-4" />
+                      {timeOfDayLabels[time]}
+                    </h3>
+                    <ul className="divide-y divide-border">
+                      {meds.map((med) => {
+                        const overdue = overdueMeds.find((o) => o.medication.id === med.id);
+                        const look = getLocalMedMeta(med.id, med.name);
+                        return (
+                          <li key={med.id} className="flex items-center gap-3 py-3 sm:gap-4">
+                            <PillIcon
+                              color={med.color || look?.color}
+                              shape={med.shape || look?.shape}
+                              className={cn("w-12", med.taken && "opacity-40")}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={cn(
+                                  "truncate font-semibold",
+                                  med.taken && "text-muted-foreground",
+                                )}
+                              >
+                                {med.name}
+                              </p>
+                              <p className="text-sm text-muted-foreground">
+                                {med.dosage}
+                                {med.time && ` · ${formatTime12h(med.time)}`}
+                                {overdue && (
+                                  <span className="font-medium text-warning">
+                                    {" · "}
+                                    {overdue.delayFormatted}
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+                            {med.taken ? (
+                              <span className="inline-flex items-center gap-1.5 px-3 text-sm font-medium text-success">
+                                <Check className="h-4 w-4" />
+                                Taken
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => markMedicationTaken(med.id, true)}
+                                aria-label={`Mark ${med.name} as taken`}
+                                className={quietButton}
+                              >
+                                Mark taken
+                              </button>
+                            )}
+                            {canManage && (
+                              <button
+                                onClick={() => setEditingMed(med)}
+                                aria-label={`Edit ${med.name}`}
+                                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+
+              <div className="border-t border-border p-5 empty:hidden md:p-6">
+                <DailyClosure />
+              </div>
+            </section>
+
+              {data.timeline.length > 0 && (
+                <section className="rounded-2xl border border-border bg-card p-5">
+                  <h2 className="mb-2 font-semibold">Recent activity</h2>
+                  <ul className="space-y-2 text-sm">
+                    {data.timeline.slice(0, 5).map((event) => (
+                      <li key={event.id} className="flex justify-between gap-4">
+                        <span>{describeEvent(event)}</span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {formatWhen(event.timestamp)}
+                        </span>
+                      </li>
+                    ))}
                   </ul>
-                </div>
-              );
-            })}
+                </section>
+              )}
+          </div>
 
-            <div className="border-t border-border p-5 empty:hidden md:p-6">
-              <DailyClosure />
-            </div>
-          </section>
-
-          <aside className="space-y-4">
+          <aside className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
             <section className="rounded-2xl border border-border bg-card p-5">
               <h2 className="mb-2 font-semibold">Morning check-in</h2>
               {todayWellness ? (
@@ -607,22 +636,6 @@ export default function DashboardPage() {
               </div>
               <VoiceInput />
             </section>
-
-            {data.timeline.length > 0 && (
-              <section className="rounded-2xl border border-border bg-card p-5">
-                <h2 className="mb-2 font-semibold">Recent activity</h2>
-                <ul className="space-y-2 text-sm">
-                  {data.timeline.slice(0, 5).map((event) => (
-                    <li key={event.id} className="flex justify-between gap-4">
-                      <span>{describeEvent(event)}</span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">
-                        {formatClock(event.timestamp)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
           </aside>
         </div>
 
@@ -666,15 +679,19 @@ export default function DashboardPage() {
   );
 }
 
-const buttonBase =
-  "inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors";
-const primaryButton = `${buttonBase} bg-primary text-primary-foreground hover:bg-primary/90`;
-const quietButton = `${buttonBase} border border-border bg-card hover:bg-secondary disabled:text-muted-foreground disabled:hover:bg-card`;
-const onRedButton = `${buttonBase} border border-white/40 hover:bg-white/10`;
+const onRedButton =
+  "inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-white/40 px-4 text-sm font-semibold transition-colors hover:bg-white/10";
 const sideLink = "mt-2 text-sm font-medium text-primary hover:underline";
 
 function formatClock(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** The time today, the day and time before that. */
+function formatWhen(iso: string) {
+  if (toLocalDateString(iso) === toLocalDateString()) return formatClock(iso);
+  const day = new Date(iso).toLocaleDateString("en-IN", { weekday: "short" });
+  return `${day}, ${formatClock(iso)}`;
 }
 
 /** Something worth a look today, with its actions on the right. */
