@@ -5,7 +5,7 @@
     <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Phone number">
         <com.google.android.material.textfield.TextInputEditText android:id="@+id/phone" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="phone" android:textSize="18sp" android:maxLength="20" android:importantForAutofill="no" />
     </com.google.android.material.textfield.TextInputLayout>
-    <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Who they are, for example daughter">
+    <com.google.android.material.textfield.TextInputLayout style="@style/Field" android:hint="Who they are (optional)">
         <com.google.android.material.textfield.TextInputEditText android:id="@+id/relationship" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapSentences" android:textSize="18sp" android:maxLength="50" android:importantForAutofill="no" />
     </com.google.android.material.textfield.TextInputLayout>
 </LinearLayout>
