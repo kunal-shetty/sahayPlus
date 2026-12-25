@@ -12,7 +12,7 @@ import { Check, CheckCheck, Send } from "lucide-react";
 import { useSahay } from "@/lib/sahay-context";
 import { cn, toLocalDateString } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { field, PageHeader, primaryButton } from "@/components/caregiver/ui";
+import { field, PageHeader, pageWidth, primaryButton } from "@/components/caregiver/ui";
 
 function MessagesSkeleton() {
   return (
@@ -70,8 +70,8 @@ export function Messages({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-border px-6 py-4">
-        <div className="mx-auto max-w-4xl">
+      <div className="border-b border-border py-4">
+        <div className={cn(pageWidth, "px-6 lg:px-8")}>
           <PageHeader
             title="Messages"
             description={`Conversation with ${receiverName}`}
@@ -80,8 +80,8 @@ export function Messages({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto max-w-4xl">
+      <div className="flex-1 overflow-y-auto py-6">
+        <div className={cn(pageWidth, "px-6 lg:px-8")}>
           {isDataLoading ? (
             <MessagesSkeleton />
           ) : messages.length === 0 ? (
@@ -106,7 +106,7 @@ export function Messages({ onClose }: { onClose: () => void }) {
                     <div className={cn("flex", isFromMe ? "justify-end" : "justify-start")}>
                       <div
                         className={cn(
-                          "max-w-[80%] rounded-xl px-4 py-2.5",
+                          "max-w-[80%] rounded-xl lg:max-w-xl px-4 py-2.5",
                           isFromMe
                             ? "bg-primary text-primary-foreground"
                             : "border border-border bg-card",
@@ -146,9 +146,9 @@ export function Messages({ onClose }: { onClose: () => void }) {
           e.preventDefault();
           handleSend();
         }}
-        className="border-t border-border bg-card px-6 py-4"
+        className="border-t border-border bg-card py-4"
       >
-        <div className="mx-auto flex max-w-4xl gap-2">
+        <div className={cn(pageWidth, "flex gap-2 px-6 lg:px-8")}>
           <input
             ref={inputRef}
             type="text"
