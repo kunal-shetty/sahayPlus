@@ -9,6 +9,7 @@
 import { useRouter } from "next/navigation";
 import { useSahay } from "@/lib/sahay-context";
 import { card, quietButton } from "@/components/caregiver/ui";
+import { AuthShell } from "@/components/auth-shell";
 import { cn } from "@/lib/utils";
 
 export default function GetAppPage() {
@@ -16,9 +17,13 @@ export default function GetAppPage() {
   const router = useRouter();
 
   return (
-    <main className="corners min-h-dvh">
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-10">
-      <img src="/art/medicine.svg" alt="" className="art-float mx-auto h-52 w-52" />
+    <AuthShell
+      art="/art/medicine.svg"
+      title="It rings when it is time"
+      text="Even when the phone is locked or offline."
+    >
+      <div className="flex flex-col gap-6">
+      <img src="/art/medicine.svg" alt="" className="art-float mx-auto h-52 w-52 lg:hidden" />
       <div>
         <h1 className="text-3xl font-extrabold">Open Sahay+ on your phone</h1>
         <p className="mt-2 text-lg text-muted-foreground">
@@ -42,6 +47,6 @@ export default function GetAppPage() {
         Sign out
       </button>
       </div>
-    </main>
+    </AuthShell>
   );
 }
