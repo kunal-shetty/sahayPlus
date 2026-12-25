@@ -24,6 +24,11 @@ export const linkButton = "text-sm font-medium text-primary hover:underline";
 export const field =
   "w-full rounded-lg border border-border bg-card px-3 py-2.5 outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20";
 
+/** How wide a page's content gets, the same on every page. */
+export const pageWidth = "mx-auto w-full max-w-6xl 2xl:max-w-7xl";
+/** The content of a page inside the caregiver menu. */
+export const page = `${pageWidth} space-y-8 p-6 lg:p-8`;
+
 export const card = "rounded-2xl border border-border bg-card";
 
 /** Page title, one line about the page, and its actions on the right. */
@@ -47,11 +52,11 @@ export function PageHeader({
           </button>
         )}
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          <h1 className="text-2xl font-extrabold lg:text-3xl">{title}</h1>
+          {description && <p className="text-sm text-muted-foreground lg:text-base">{description}</p>}
         </div>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2 print:hidden">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-2 lg:shrink-0 print:hidden">{children}</div>}
     </header>
   );
 }
