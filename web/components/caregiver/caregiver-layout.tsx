@@ -44,7 +44,7 @@ function NavItem({
       aria-current={active ? "page" : undefined}
       title={isCollapsed ? label : undefined}
       className={cn(
-        "flex h-11 w-full items-center rounded-full text-left text-sm font-medium transition-colors",
+        "flex h-10 w-full items-center rounded-full text-left text-sm font-medium transition-colors",
         isCollapsed ? "justify-center" : "gap-3 px-3",
         active
           ? "bg-mint font-bold text-primary"
@@ -57,10 +57,13 @@ function NavItem({
   );
 }
 
+/** Remembered here because Home and the other pages each mount their own menu. */
+let menuCollapsed = false;
+
 export function CaregiverLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(menuCollapsed);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
   const mainRef = React.useRef<HTMLElement>(null);
@@ -91,18 +94,33 @@ export function CaregiverLayout({ children }: { children: React.ReactNode }) {
     }
   }, [pathname]);
 
-  const navItems = [
-    { label: "Home", icon: LayoutDashboard, path: "/dashboard" },
-    { label: "Messages", icon: MessageCircle, path: "/caregiver/messages" },
-    { label: "Emergency", icon: ShieldAlert, path: "/caregiver/emergency" },
-    { label: "Care timeline", icon: Clock, path: "/caregiver/timeline" },
-    { label: "Analytics", icon: BarChart3, path: "/caregiver/analytics" },
-    { label: "Care notes", icon: FileText, path: "/caregiver/notes" },
-    { label: "Wellness", icon: Smile, path: "/caregiver/wellness" },
-    { label: "History", icon: Calendar, path: "/caregiver/history" },
-    { label: "Doctor prep", icon: Stethoscope, path: "/caregiver/doctor-prep" },
-    { label: "Pharmacist", icon: Pill, path: "/caregiver/pharmacist" },
-    { label: "Roles & status", icon: Users, path: "/caregiver/roles" },
+  const navGroups = [
+    {
+      label: "Every day",
+      items: [
+        { label: "Home", icon: LayoutDashboard, path: "/dashboard" },
+        { label: "Messages", icon: MessageCircle, path: "/caregiver/messages" },
+        { label: "Emergency", icon: ShieldAlert, path: "/caregiver/emergency" },
+        { label: "Care notes", icon: FileText, path: "/caregiver/notes" },
+      ],
+    },
+    {
+      label: "How it is going",
+      items: [
+        { label: "Care timeline", icon: Clock, path: "/caregiver/timeline" },
+        { label: "Wellness", icon: Smile, path: "/caregiver/wellness" },
+        { label: "Analytics", icon: BarChart3, path: "/caregiver/analytics" },
+        { label: "History", icon: Calendar, path: "/caregiver/history" },
+      ],
+    },
+    {
+      label: "Care team",
+      items: [
+        { label: "Doctor prep", icon: Stethoscope, path: "/caregiver/doctor-prep" },
+        { label: "Pharmacist", icon: Pill, path: "/caregiver/pharmacist" },
+        { label: "Roles & status", icon: Users, path: "/caregiver/roles" },
+      ],
+    },
   ];
 
   const handleNavClick = (path: string) => {
@@ -147,22 +165,34 @@ export function CaregiverLayout({ children }: { children: React.ReactNode }) {
 
         {/* Navigation */}
         <nav className="flex-1 px-3 space-y-0.5 overflow-y-auto no-scrollbar py-2">
-          {navItems.map((item) => (
-            <NavItem
-              key={item.path}
-              label={item.label}
-              icon={item.icon}
-              active={pathname === item.path}
-              onClick={() => handleNavClick(item.path)}
-              isCollapsed={isDesktop && isCollapsed}
-            />
+          {navGroups.map((group, i) => (
+            <div key={group.label} role="group" aria-label={group.label} className={cn("space-y-0.5", i > 0 && "pt-3")}>
+              {!(isDesktop && isCollapsed) && (
+                <p aria-hidden className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
+                  {group.label}
+                </p>
+              )}
+              {group.items.map((item) => (
+                <NavItem
+                  key={item.path}
+                  label={item.label}
+                  icon={item.icon}
+                  active={pathname === item.path}
+                  onClick={() => handleNavClick(item.path)}
+                  isCollapsed={isDesktop && isCollapsed}
+                />
+              ))}
+            </div>
           ))}
         </nav>
 
         {/* Footer / Collapse Toggle (desktop only) */}
         <div className="p-3 border-t border-border shrink-0 hidden lg:block">
           <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
+            onClick={() => {
+              menuCollapsed = !isCollapsed;
+              setIsCollapsed(menuCollapsed);
+            }}
             className="w-full flex h-10 items-center gap-3 px-3 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
             title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
