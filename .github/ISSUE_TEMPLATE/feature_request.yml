@@ -1,0 +1,15 @@
+name: An idea
+description: Something that would help a family
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard today?
+      description: Who has this problem, and when
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
