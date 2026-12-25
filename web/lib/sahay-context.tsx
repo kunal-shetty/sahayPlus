@@ -30,6 +30,7 @@ import {
   generateId,
   defaultAppData,
 } from './types'
+import { mergeThread, toThread } from '@/lib/messages'
 import { api, type CircleSummary } from './api'
 import { authFetch } from './auth-fetch'
 import { toLocalDateString } from './utils'
@@ -792,19 +793,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
               : prev.wellnessEntries,
             dayClosures: mergedClosures,
             messages: msgsRes.status === 'fulfilled'
-              ? (msgsRes.value?.messages || (Array.isArray(msgsRes.value) ? msgsRes.value : [])).map((m: any) => ({
-                id: String(m.id),
-                // Sender side comes from who sent it, so with several
-                // caregivers another caregiver's message is still "caregiver".
-                from: (m.from_user_id === userId
-                  ? (user!.role === 'caregiver' ? 'caregiver' : 'careReceiver')
-                  : (String(m.from_user_id) === receiverId ? 'careReceiver' : 'caregiver')) as any,
-                senderName: m.from_user_id === userId ? undefined : (m.from_name || undefined),
-                text: m.text,
-                timestamp: m.created_at,
-                isRead: !!m.is_read,
-                isQuickMessage: false,
-              })).reverse()
+              ? toThread(msgsRes.value?.messages || [], userId, receiverId)
               : prev.messages,
             emergencyContacts: contactsRes.status === 'fulfilled'
               ? (contactsRes.value?.contacts || (Array.isArray(contactsRes.value) ? contactsRes.value : [])).map((c: any) => ({
@@ -1305,7 +1294,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
               ? m.refillDaysLeft - 1
               : m.refillDaysLeft,
         })),
-        dayClosures: [...prev.dayClosures, newClosure],
+        dayClosures: [newClosure, ...prev.dayClosures.filter((c) => c.date !== today)],
         timeline: [...prev.timeline, newEvent],
       }
     })
@@ -1316,7 +1305,8 @@ export function SahayProvider({ children }: { children: ReactNode }) {
    */
   const isDayClosed = useCallback(() => {
     const today = toLocalDateString()
-    return (data.dayClosures || []).some((c) => c.date === today)
+    // Days worked out from the dose log have no closing time, only the date.
+    return (data.dayClosures || []).some((c) => c.date === today && c.closedAt !== c.date)
   }, [data.dayClosures])
 
   /**
@@ -2028,12 +2018,13 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     const today = toLocalDateString()
 
     try {
-      const [medsRes, logsRes, timelineRes, wellnessRes, handoverRes] = await Promise.allSettled([
+      const [medsRes, logsRes, timelineRes, wellnessRes, handoverRes, msgsRes] = await Promise.allSettled([
         api.medications.list(crId),
         authFetch(`/api/medication-logs?care_relationship_id=${crId}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
         api.timeline.list(crId),
         api.wellness.list(crId),
         api.handover.current(crId),
+        api.messages.list(crId),
       ])
 
       const takenMedIds = new Set<string>()
@@ -2140,6 +2131,9 @@ export function SahayProvider({ children }: { children: ReactNode }) {
           medications: updatedMeds,
           timeline: withMedicationNames(updatedTimeline, updatedMeds),
           wellnessEntries: updatedWellness,
+          messages: msgsRes.status === 'fulfilled'
+            ? mergeThread(prev.messages || [], toThread(msgsRes.value?.messages || [], user.id))
+            : prev.messages,
           lastFineCheckIn: todayWellness ? (todayWellness.timestamp || today) : prev.lastFineCheckIn,
           lastChangeNotifiedAt: countChanged ? new Date().toISOString() : prev.lastChangeNotifiedAt,
           caregiver: prev.caregiver ? {
@@ -2156,7 +2150,7 @@ export function SahayProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error('[Sahay] refreshRelationshipData failed:', err)
     }
-  }, [user?.care_relationship_id])
+  }, [user?.id, user?.care_relationship_id])
 
   /**
    * Effect that sets up a Supabase realtime channel for live synchronization
