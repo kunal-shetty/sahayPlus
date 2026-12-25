@@ -9,6 +9,7 @@ import {
   card,
   field,
   iconButton,
+  page,
   PageHeader,
   primaryButton,
   quietButton,
@@ -97,8 +98,8 @@ export default function WellnessPage() {
   };
 
   return (
-    <div className="p-6">
-      <div className="mx-auto max-w-6xl space-y-8">
+    <div>
+      <div className={page}>
         <PageHeader
           title="Wellness tracking"
           description={`How each day started for ${careReceiverName}`}
