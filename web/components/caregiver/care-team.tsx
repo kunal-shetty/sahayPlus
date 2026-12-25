@@ -54,7 +54,7 @@ export function PendingRequestsBanner() {
     return (
         <button
             onClick={() => router.push("/caregiver/roles#care-team")}
-            className="mb-6 flex w-full items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/5 p-4 text-left transition-colors hover:bg-warning/10"
+            className="mb-8 flex w-full items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/5 p-4 text-left transition-colors hover:bg-warning/10"
         >
             <span>
                 <span className="font-semibold">{pending.map((p) => p.name).join(", ")}</span>{" "}
