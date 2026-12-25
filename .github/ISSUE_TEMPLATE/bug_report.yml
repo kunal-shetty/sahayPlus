@@ -1,0 +1,31 @@
+name: Something is broken
+description: A screen, reminder or alert didn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out real names, phone numbers and health details. For security problems, see SECURITY.md.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Android app (care receiver), Android app (caregiver), Web app, API or database, Something else]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or browser
+      placeholder: Pixel 7 with Android 15, or Chrome on Windows
+  - type: dropdown
+    id: network
+    attributes:
+      label: Was the device online?
+      options: ["Yes", "No", Not sure]
