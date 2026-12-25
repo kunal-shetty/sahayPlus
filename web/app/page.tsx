@@ -30,28 +30,20 @@ export default function Home() {
     // Wait until auth and initial data are loaded before routing
     if (isLoading || isDataLoading) return;
 
-    const hasCompletedOnboarding =
-      localStorage.getItem(ONBOARDING_KEY) === "true";
-
-    // 1. Redirect to onboarding if not completed
-    if (!hasCompletedOnboarding) {
-      router.push("/onboarding");
-      return;
-    }
-
-    // 2. Redirect to login if no user session exists
+    // 1. Newcomers see the introduction once, then sign in
     if (!user) {
-      router.push("/login");
+      const introduced = localStorage.getItem(ONBOARDING_KEY) === "true";
+      router.push(introduced ? "/login" : "/onboarding");
       return;
     }
 
-    // 3. The web app is for caregivers; care receivers use the Android app
+    // 2. The web app is for caregivers; care receivers use the Android app
     if (user.role !== "caregiver") {
       router.push("/get-app");
       return;
     }
 
-    // 4. Link to someone first, then the dashboard
+    // 3. Link to someone first, then the dashboard
     router.push(user.care_relationship_id ? "/dashboard" : "/care-code");
   }, [user, isLoading, isDataLoading, router]);
 
