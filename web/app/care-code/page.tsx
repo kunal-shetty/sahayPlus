@@ -15,6 +15,7 @@ import {
   Loader2,
   Clock,
 } from "lucide-react";
+import { AuthShell } from "@/components/auth-shell";
 import { useSahay } from "@/lib/sahay-context";
 import { useRouter } from "next/navigation";
 
@@ -50,7 +51,8 @@ export default function CareCodePage() {
             const result = await linkCareCode(code);
             setCode("");
             if (result.status === "active") {
-                router.push("/dashboard");
+                // A first link is followed by the effect above. Going there twice can cancel both.
+                if (linkedOnOpen.current) router.push("/dashboard");
             } else {
                 setNotice(
                     `Request sent. ${result.receiverName}'s primary caregiver needs to approve you before you can see their care.`,
@@ -64,8 +66,11 @@ export default function CareCodePage() {
     };
 
     return (
-        <main className="min-h-dvh bg-background safe-top safe-bottom">
-            <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 py-6">
+        <AuthShell
+            art="/art/medicine.svg"
+            title="The code is on their phone"
+            text="It has 6 characters and shows in the Sahay+ app after they sign in."
+        >
                 {hasCircles && (
                     <button
                         type="button"
@@ -77,7 +82,7 @@ export default function CareCodePage() {
                 )}
 
                 <div className="flex flex-1 flex-col justify-center py-6">
-                    <h1 className="text-3xl font-semibold">
+                    <h1 className="text-3xl font-extrabold">
                         {hasCircles ? "Care for someone else" : "Link to care receiver"}
                     </h1>
                     <p className="mb-8 mt-1 text-lg text-muted-foreground">
@@ -112,7 +117,7 @@ export default function CareCodePage() {
                                 type="button"
                                 onClick={handleLink}
                                 disabled={code.length !== 6 || isLoading}
-                                className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-lg font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-accent disabled:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-lg font-semibold text-primary-foreground transition-colors touch-manipulation hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-accent disabled:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                             >
                                 {isLoading && <Loader2 className="w-5 h-5 animate-spin" />}
                                 Link
@@ -161,7 +166,6 @@ export default function CareCodePage() {
                 >
                     Sign out
                 </button>
-            </div>
-        </main>
+        </AuthShell>
     );
 }
