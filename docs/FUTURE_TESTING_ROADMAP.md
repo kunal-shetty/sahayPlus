@@ -6,7 +6,7 @@ What the tests cover today, and what is worth adding next.
 
 | Layer | Runner | Tests | Covers |
 | --- | --- | :---: | --- |
-| Unit | Vitest (`web/tests/unit/`) | 57 | API authorization, everything the Android app sends (in-memory database), push, voice matching (including Hindi), overdue timing, refill countdown, medicine metadata |
+| Unit | Vitest (`web/tests/unit/`) | 60 | API authorization, the message thread, everything the Android app sends (in-memory database), push, voice matching (including Hindi), overdue timing, refill countdown, medicine metadata |
 | End-to-end | Playwright (`web/tests/e2e/`) | 26 | Onboarding, sign-in, care code linking, most caregiver pages, notification settings, safety alerts, day closure, role redirects |
 | Android unit | JUnit (`app/app/src/test/`) | 14 | When alarms ring, late doses, offline changes, jolt detection |
 
