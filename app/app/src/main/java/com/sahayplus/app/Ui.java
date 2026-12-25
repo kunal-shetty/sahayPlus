@@ -39,8 +39,8 @@ final class Ui {
         for (String s : all) if (s != null && !s.isEmpty()) out.add(s);
         return out;
     }
-    /** A long line breaks between the parts, not inside one. */
-    static String join(String... all) { return String.join(" · ", parts(all)).replace(' ', '\u00a0').replace("·\u00a0", "· "); }
+    /** A number stays on one line with its unit: "4:34 PM", "20 days". */
+    static String join(String... all) { return String.join(" · ", parts(all)).replaceAll("(\\d) (?=\\w)", "$1\u00a0").replace("days left", "days\u00a0left"); }
     static void ask(Context c, String title, String text, String yes, Runnable then) {
         new MaterialAlertDialogBuilder(c).setTitle(title).setMessage(text).setPositiveButton(yes, (d, w) -> then.run()).setNegativeButton("Cancel", null).show();
     }
