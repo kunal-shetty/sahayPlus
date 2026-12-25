@@ -37,6 +37,8 @@ const STEPS = [
         text: "They press SOS and every caregiver is told at once, with ten seconds to cancel a mistake.",
     },
     {
+        art: "/art/medicine.svg",
+        artOnDesktopOnly: true,
         title: "Three steps to start",
         list: [
             "Create your account here, and theirs in the Android app",
@@ -127,10 +129,15 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                         className="h-full"
                     >
-                        <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center text-center">
-                            {step.art && <img src={step.art} alt="" className="art-float mb-6 h-64 w-64 sm:h-80 sm:w-80" />}
-                            <h1 className="text-3xl font-extrabold sm:text-4xl">{step.title}</h1>
-                            {step.text && <p className="mt-3 text-lg text-muted-foreground">{step.text}</p>}
+                        <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center text-center lg:grid lg:max-w-5xl lg:grid-cols-2 lg:gap-16 lg:text-left">
+                            <img
+                                src={step.art}
+                                alt=""
+                                className={`art-float mb-6 h-64 w-64 sm:h-80 sm:w-80 lg:mb-0 lg:ml-auto lg:block lg:h-[26rem] lg:w-[26rem] ${step.artOnDesktopOnly ? "hidden" : ""}`}
+                            />
+                            <div className="w-full">
+                            <h1 className="text-3xl font-extrabold sm:text-4xl lg:text-5xl">{step.title}</h1>
+                            {step.text && <p className="mt-3 text-lg text-muted-foreground lg:text-xl">{step.text}</p>}
                             {step.list && (
                                 <ol className="mt-8 w-full space-y-3 text-left">
                                     {step.list.map((line, i) => (
@@ -148,18 +155,19 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                                     ))}
                                 </ol>
                             )}
+                            </div>
                         </div>
                     </motion.div>
                 </AnimatePresence>
             </div>
 
             {/* Progress dots and navigation */}
-            <div className="mx-auto w-full max-w-md p-6">
+            <div className="mx-auto w-full max-w-md p-6 lg:flex lg:max-w-5xl lg:items-center lg:justify-between lg:pb-12">
                 {/* Progress dots */}
                 <div
                     role="img"
                     aria-label={`Step ${currentStep + 1} of ${STEPS.length}`}
-                    className="mb-6 flex justify-center gap-2"
+                    className="mb-6 flex justify-center gap-2 lg:mb-0"
                 >
                     {STEPS.map((_, index) => (
                         <div
@@ -172,7 +180,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                 </div>
 
                 {/* Navigation buttons */}
-                <div className="flex gap-3">
+                <div className="flex gap-3 lg:w-96">
                     {currentStep > 0 && (
                         <Button
                             variant="outline"
