@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import {
   card,
   copyText,
+  page,
   PageHeader,
   primaryButton,
   quietButton,
@@ -183,170 +184,171 @@ export default function DoctorPrepPage() {
   };
 
   return (
-    <div className="p-6 print:p-0">
-      <div className="mx-auto max-w-4xl space-y-8 print:max-w-full print:space-y-4">
-        <div className="print:hidden">
-          <PageHeader
-            title="Doctor visit prep"
-            description="A summary to print or send before an appointment"
-          >
-            <button onClick={handleCopy} className={quietButton}>
-              {copyState === "copied" ? (
-                <Check className="h-4 w-4 text-success" />
-              ) : (
-                <Copy className="h-4 w-4" />
-              )}
-              {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy" : "Copy"}
-            </button>
-            <button onClick={handleWhatsAppShare} className={quietButton}>
-              <MessageCircle className="h-4 w-4" />
-              WhatsApp
-            </button>
-            <button onClick={handleEmailShare} className={quietButton}>
-              <Mail className="h-4 w-4" />
-              Email
-            </button>
-            <button onClick={() => window.print()} className={primaryButton}>
-              <Printer className="h-4 w-4" />
-              Print
-            </button>
-          </PageHeader>
+    <div className={cn(page, "print:max-w-full print:space-y-4 print:p-0")}>
+      <div className="print:hidden">
+        <PageHeader
+          title="Doctor visit prep"
+          description="A summary to print or send before an appointment"
+        >
+          <button onClick={handleCopy} className={quietButton}>
+            {copyState === "copied" ? (
+              <Check className="h-4 w-4 text-success" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy" : "Copy"}
+          </button>
+          <button onClick={handleWhatsAppShare} className={quietButton}>
+            <MessageCircle className="h-4 w-4" />
+            WhatsApp
+          </button>
+          <button onClick={handleEmailShare} className={quietButton}>
+            <Mail className="h-4 w-4" />
+            Email
+          </button>
+          <button onClick={() => window.print()} className={primaryButton}>
+            <Printer className="h-4 w-4" />
+            Print
+          </button>
+        </PageHeader>
+      </div>
+
+      <div className="print:hidden">
+        <Segmented<7 | 14 | 30>
+          label="Period"
+          value={daysRange}
+          onChange={setDaysRange}
+          options={([7, 14, 30] as const).map((r) => ({ value: r, label: `${r} days` }))}
+        />
+      </div>
+
+      <section className={cn(card, "break-inside-avoid overflow-hidden")}>
+        <div className="flex flex-col justify-between gap-4 p-6 sm:flex-row">
+          <div>
+            <h2 className="text-2xl font-semibold">{patientName}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Last {daysRange} days, prepared on {formatDay(new Date().toISOString())}
+            </p>
+            {/* The app has no allergy field, so the report must not imply an answer. */}
+            <p className="mt-3 text-sm">
+              <span className="font-semibold">Allergies:</span> {ALLERGIES}
+            </p>
+          </div>
+          <dl className="space-y-3 text-sm sm:text-right">
+            <div>
+              <dt className="text-muted-foreground">Prepared by</dt>
+              <dd className="font-semibold">{caregiverName}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Emergency contact</dt>
+              <dd className="font-semibold">{contactLine}</dd>
+            </div>
+          </dl>
         </div>
 
-        <div className="print:hidden">
-          <Segmented<7 | 14 | 30>
-            label="Period"
-            value={daysRange}
-            onChange={setDaysRange}
-            options={([7, 14, 30] as const).map((r) => ({ value: r, label: `${r} days` }))}
+        <dl className="grid grid-cols-1 gap-px border-t border-border bg-border sm:grid-cols-3 print:grid-cols-3">
+          <Stat label="Doses taken" value={dosesValue} detail={dosesDetail} />
+          <Stat
+            label="Morning check-ins"
+            value={checkIns.length > 0 ? checkIns.length : NOT_RECORDED}
+            detail={checkInSummary || "None in this period"}
+          />
+          <Stat
+            label="Medicines"
+            value={data.medications.length}
+            detail={slotCounts || "None entered"}
+          />
+        </dl>
+      </section>
+
+      <section className={cn(card, "break-inside-avoid overflow-hidden")}>
+        <div className="p-6 pb-4">
+          <h2 className="text-lg font-semibold">Current active medications &amp; regimen</h2>
+          <p className="text-sm text-muted-foreground">
+            As entered by the caregiver.{usesDefaultFood && ` ${FOOD_CAVEAT}`}
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-left text-sm">
+            <thead className="text-muted-foreground">
+              <tr className="border-y border-border">
+                <th className="px-6 py-3 font-medium">Medicine</th>
+                <th className="px-3 py-3 font-medium">Dose</th>
+                <th className="px-3 py-3 font-medium">Time</th>
+                <th className="px-3 py-3 font-medium">Food</th>
+                <th className="px-6 py-3 text-right font-medium">Supply</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {data.medications.map((med) => (
+                <tr key={med.id}>
+                  <td className="px-6 py-3 font-semibold">{med.name}</td>
+                  <td className="px-3 py-3">{med.dosage}</td>
+                  <td className="px-3 py-3">{describeSchedule(med)}</td>
+                  <td className="px-3 py-3">{foodLabel(med)}</td>
+                  <td
+                    className={cn(
+                      "px-6 py-3 text-right",
+                      med.refillDaysLeft !== undefined &&
+                        med.refillDaysLeft <= 7 &&
+                        "font-semibold text-warning",
+                    )}
+                  >
+                    {med.refillDaysLeft === undefined
+                      ? "Not tracked"
+                      : `${med.refillDaysLeft} ${med.refillDaysLeft === 1 ? "day" : "days"} left`}
+                  </td>
+                </tr>
+              ))}
+              {data.medications.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-muted-foreground">
+                    No medicines entered
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-2 print:gap-4">
+        <div className="space-y-8 print:space-y-4">
+          <ReportList title="Dose changes" items={changes} empty={NO_CHANGES} />
+          <ReportList
+            title="Notes from the caregiver"
+            items={notes}
+            empty="None recorded in this period"
           />
         </div>
 
-        <section className={cn(card, "break-inside-avoid overflow-hidden")}>
-          <div className="flex flex-col justify-between gap-4 p-6 sm:flex-row">
-            <div>
-              <h2 className="text-2xl font-semibold">{patientName}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Last {daysRange} days, prepared on {formatDay(new Date().toISOString())}
-              </p>
-              {/* The app has no allergy field, so the report must not imply an answer. */}
-              <p className="mt-3 text-sm">
-                <span className="font-semibold">Allergies:</span> {ALLERGIES}
-              </p>
-            </div>
-            <dl className="space-y-3 text-sm sm:text-right">
-              <div>
-                <dt className="text-muted-foreground">Prepared by</dt>
-                <dd className="font-semibold">{caregiverName}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Emergency contact</dt>
-                <dd className="font-semibold">{contactLine}</dd>
-              </div>
-            </dl>
-          </div>
-
-          <dl className="grid grid-cols-1 gap-px border-t border-border bg-border sm:grid-cols-3 print:grid-cols-3">
-            <Stat label="Doses taken" value={dosesValue} detail={dosesDetail} />
-            <Stat
-              label="Morning check-ins"
-              value={checkIns.length > 0 ? checkIns.length : NOT_RECORDED}
-              detail={checkInSummary || "None in this period"}
-            />
-            <Stat
-              label="Medicines"
-              value={data.medications.length}
-              detail={slotCounts || "None entered"}
-            />
-          </dl>
-        </section>
-
-        <section className={cn(card, "break-inside-avoid overflow-hidden")}>
-          <div className="p-6 pb-4">
-            <h2 className="text-lg font-semibold">Current active medications &amp; regimen</h2>
-            <p className="text-sm text-muted-foreground">
-              As entered by the caregiver.{usesDefaultFood && ` ${FOOD_CAVEAT}`}
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-left text-sm">
-              <thead className="text-muted-foreground">
-                <tr className="border-y border-border">
-                  <th className="px-6 py-3 font-medium">Medicine</th>
-                  <th className="px-3 py-3 font-medium">Dose</th>
-                  <th className="px-3 py-3 font-medium">Time</th>
-                  <th className="px-3 py-3 font-medium">Food</th>
-                  <th className="px-6 py-3 text-right font-medium">Supply</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {data.medications.map((med) => (
-                  <tr key={med.id}>
-                    <td className="px-6 py-3 font-semibold">{med.name}</td>
-                    <td className="px-3 py-3">{med.dosage}</td>
-                    <td className="px-3 py-3">{describeSchedule(med)}</td>
-                    <td className="px-3 py-3">{foodLabel(med)}</td>
-                    <td
-                      className={cn(
-                        "px-6 py-3 text-right",
-                        med.refillDaysLeft !== undefined &&
-                          med.refillDaysLeft <= 7 &&
-                          "font-semibold text-warning",
-                      )}
-                    >
-                      {med.refillDaysLeft === undefined
-                        ? "Not tracked"
-                        : `${med.refillDaysLeft} ${med.refillDaysLeft === 1 ? "day" : "days"} left`}
-                    </td>
-                  </tr>
-                ))}
-                {data.medications.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-6 py-8 text-muted-foreground">
-                      No medicines entered
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <ReportList title="Dose changes" items={changes} empty={NO_CHANGES} />
-
-        <ReportList
-          title="Notes from the caregiver"
-          items={notes}
-          empty="None recorded in this period"
-        />
-
-        <ReportList
-          title="Morning check-ins"
-          items={checkIns.map((w) => ({
-            id: w.id,
-            date: formatDay(w.timestamp || w.date),
-            title: LEVEL_LABELS[w.level] ?? NOT_RECORDED,
-            note: w.note,
-          }))}
-          empty="None recorded in this period"
-        />
-
-        {/* Space to write in during the appointment, on paper only. */}
-        <section className={cn(card, "hidden break-inside-avoid p-6 print:block")}>
-          <h2 className="font-semibold">Doctor&apos;s notes</h2>
-          <div className="mt-10 border-b border-border" />
-          <div className="mt-10 border-b border-border" />
-          <div className="mt-10 border-b border-border" />
-          <div className="mt-10 grid grid-cols-2 gap-8 text-sm">
-            <p className="border-t border-border pt-2">Signature</p>
-            <p className="border-t border-border pt-2">Next appointment</p>
-          </div>
-        </section>
-
-        <p className="text-sm text-muted-foreground">
-          Made by Sahay+ from what the family recorded. It is not a medical diagnosis.
-        </p>
+      <ReportList
+        title="Morning check-ins"
+        items={checkIns.map((w) => ({
+          id: w.id,
+          date: formatDay(w.timestamp || w.date),
+          title: LEVEL_LABELS[w.level] ?? NOT_RECORDED,
+          note: w.note,
+        }))}
+        empty="None recorded in this period"
+      />
       </div>
+
+      {/* Space to write in during the appointment, on paper only. */}
+      <section className={cn(card, "hidden break-inside-avoid p-6 print:block")}>
+        <h2 className="font-semibold">Doctor&apos;s notes</h2>
+        <div className="mt-10 border-b border-border" />
+        <div className="mt-10 border-b border-border" />
+        <div className="mt-10 border-b border-border" />
+        <div className="mt-10 grid grid-cols-2 gap-8 text-sm">
+          <p className="border-t border-border pt-2">Signature</p>
+          <p className="border-t border-border pt-2">Next appointment</p>
+        </div>
+      </section>
+
+      <p className="text-sm text-muted-foreground">
+        Made by Sahay+ from what the family recorded. It is not a medical diagnosis.
+      </p>
     </div>
   );
 }
