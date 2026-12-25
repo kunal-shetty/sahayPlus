@@ -19,6 +19,7 @@ import {
 import { useSahay } from "@/lib/sahay-context";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { AuthShell } from "@/components/auth-shell";
 
 const inputClass =
     "h-14 w-full pl-12 pr-4 text-lg bg-card border border-border rounded-xl " +
@@ -70,8 +71,10 @@ export default function LoginPage() {
     };
 
     return (
-        <main className="corners min-h-dvh safe-top safe-bottom">
-            <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-10">
+        <AuthShell
+            title="Care, even from far away"
+            text="See their medicines, hear when a dose is late, and know at once if they need help."
+        >
                 <img src="/art/logo.svg" alt="" className="mb-3 h-16 w-16" />
                 <h1 className="text-3xl font-extrabold">Welcome to Sahay+</h1>
                 <p className="mb-8 mt-1 text-lg text-muted-foreground">
@@ -178,7 +181,6 @@ export default function LoginPage() {
                             : "Already have an account? Sign in"}
                     </button>
                 </form>
-            </div>
-        </main>
+        </AuthShell>
     );
 }
