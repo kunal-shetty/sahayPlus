@@ -33,6 +33,7 @@ public class IntroScreen extends Screen {
     @Override void ready() {
         ViewPager2 pages = find(R.id.pages);
         pages.setAdapter(new Pages());
+        pages.getChildAt(0).setDefaultFocusHighlightEnabled(false); // or a keyboard greys out the whole page
         // The picture drifts slower than the words, so the page has some depth
         pages.setPageTransformer((page, at) -> {
             View art = page.findViewById(R.id.art);
