@@ -9,7 +9,7 @@ import { useState } from "react";
 import { NotificationSettings } from "@/components/caregiver/notification-settings";
 import { useSahay } from "@/lib/sahay-context";
 import { cn } from "@/lib/utils";
-import { card, field, PageHeader, primaryButton, quietButton } from "@/components/caregiver/ui";
+import { card, page, field, PageHeader, primaryButton, quietButton } from "@/components/caregiver/ui";
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const { data, logout, resetApp, updatePharmacist, addPharmacistNote } = useSahay();
@@ -34,14 +34,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <main className="min-h-screen bg-background">
-      <div className="border-b border-border px-6 py-4">
-        <div className="mx-auto max-w-lg">
-          <PageHeader title="Settings" onBack={onClose} />
-        </div>
-      </div>
+    <div className={page}>
+      <PageHeader title="Settings" onBack={onClose} />
 
-      <div className="mx-auto max-w-lg space-y-6 p-6">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
         <section className={cn(card, "p-6")}>
           <h2 className="text-lg font-semibold">{data.caregiver?.name || "Name not recorded"}</h2>
           <p className="text-muted-foreground">
@@ -51,6 +48,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </section>
 
         <NotificationSettings />
+        </div>
 
         <section className={cn(card, "p-6")}>
           <h2 className="text-lg font-semibold">Local pharmacist</h2>
@@ -149,7 +147,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
-        <section className={cn(card, "divide-y divide-border px-6")}>
+        <section className={cn(card, "divide-y divide-border px-6 lg:col-span-2")}>
           <div className="flex items-center justify-between gap-4 py-5">
             <div>
               <h2 className="font-semibold">Sign out</h2>
@@ -191,6 +189,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
